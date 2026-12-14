@@ -18,6 +18,7 @@ mod desktop_rgb_gui;
 mod updater;
 mod daemon_client;
 mod daemon_status_ui;
+mod battery_limit_ui;
 mod asset_resolver;
 const APP_ID: &str = "org.hp.OmenSpace";
 
@@ -170,7 +171,7 @@ fn build_ui(app: &adw::Application) {
         .application(app)
         .title(i18n::t("app_title"))
         .default_width(1150)
-        .default_height(820)
+        .default_height(890)
         .build();
 
     // Interface zoom (Ctrl+Shift+Plus / Ctrl+Shift+Minus, Ctrl+Shift+0 to reset).

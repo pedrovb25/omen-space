@@ -6,8 +6,11 @@
 //! `hold` (no charging while off) only if it already reached the limit; below it, the
 //! laptop charges normally while off.
 //!
+//! "Charge to 100 % once" ignores the limit until the battery is full, then the limit
+//! applies again.
+//!
 //! Event driven: it re-evaluates on UPower's PropertiesChanged signals (battery percentage,
-//! charger plugged/unplugged) and when the limit changes. Nothing is polled.
+//! charger plugged/unplugged) and when the settings change. Nothing is polled.
 
 use futures::StreamExt;
 use log::{info, warn};
@@ -17,12 +20,21 @@ use tokio::sync::watch;
 use zbus::{Connection, MatchRule, MessageStream};
 
 const MODE_PATH: &str = "/sys/devices/platform/hp-wmi/battery_charge_mode";
-/// Charging resumes this many points below the limit, so it does not toggle at every percent.
-pub const RESUME_GAP: u32 = 5;
+/// Charging resumes this many points below the limit (limit 80 % -> resumes at 55 %).
+pub const RESUME_GAP: u32 = 25;
 /// 100 % means no limit.
 pub const NO_LIMIT: u32 = 100;
 
-static LIMIT: OnceLock<watch::Sender<u32>> = OnceLock::new();
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub limit: u32,
+    /// Charge to 100 % this time; cleared when the battery is full.
+    pub full_once: bool,
+}
+
+static SETTINGS: OnceLock<watch::Sender<Settings>> = OnceLock::new();
+/// Daemon's named bus connection, used to emit BatteryLimitChanged.
+static SIGNAL_CONN: OnceLock<Connection> = OnceLock::new();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
@@ -52,8 +64,8 @@ pub fn sanitize(limit: u32) -> u32 {
 
 /// What the charger should do. `None` keeps the current state (inside the hysteresis band,
 /// or on battery, where the charge state does not matter).
-pub fn decide(limit: u32, capacity: u32, on_ac: bool, current: Mode) -> Option<Mode> {
-    let want = if limit >= NO_LIMIT {
+pub fn decide(limit: u32, capacity: u32, on_ac: bool, current: Mode, full_once: bool) -> Option<Mode> {
+    let want = if limit >= NO_LIMIT || full_once {
         Mode::Auto
     } else if !on_ac {
         return None;
@@ -71,8 +83,8 @@ pub fn decide(limit: u32, capacity: u32, on_ac: bool, current: Mode) -> Option<M
 }
 
 /// Charge state for power-off: hold only if the battery already reached the limit.
-pub fn shutdown_mode(limit: u32, capacity: u32) -> Mode {
-    if limit < NO_LIMIT && capacity >= limit { Mode::Hold } else { Mode::Auto }
+pub fn shutdown_mode(limit: u32, capacity: u32, full_once: bool) -> Mode {
+    if limit < NO_LIMIT && !full_once && capacity >= limit { Mode::Hold } else { Mode::Auto }
 }
 
 fn read_mode() -> Mode {
@@ -93,51 +105,77 @@ fn write_mode(mode: Mode) -> bool {
     }
 }
 
-/// (capacity %, charger connected).
-fn battery_state() -> Option<(u32, bool)> {
-    let mut capacity = None;
-    let mut on_ac = false;
+struct Battery {
+    capacity: u32,
+    on_ac: bool,
+    full: bool,
+}
+
+fn battery_state() -> Option<Battery> {
+    let mut bat: Option<Battery> = None;
+    let mut mains = false;
     for entry in std::fs::read_dir("/sys/class/power_supply").ok()?.flatten() {
         let p = entry.path();
         let kind = std::fs::read_to_string(p.join("type")).unwrap_or_default();
         match kind.trim() {
-            "Battery" if capacity.is_none() => {
-                capacity = std::fs::read_to_string(p.join("capacity")).ok()?.trim().parse().ok();
+            "Battery" if bat.is_none() => {
+                let capacity: u32 = std::fs::read_to_string(p.join("capacity")).ok()?.trim().parse().ok()?;
                 let status = std::fs::read_to_string(p.join("status")).unwrap_or_default();
-                if matches!(status.trim(), "Charging" | "Not charging" | "Full") {
-                    on_ac = true;
-                }
+                let status = status.trim();
+                bat = Some(Battery {
+                    capacity,
+                    on_ac: matches!(status, "Charging" | "Not charging" | "Full"),
+                    full: status == "Full" || capacity >= 100,
+                });
             }
             "Mains" => {
                 if std::fs::read_to_string(p.join("online")).map(|s| s.trim() == "1").unwrap_or(false) {
-                    on_ac = true;
+                    mains = true;
                 }
             }
             _ => {}
         }
     }
-    Some((capacity?, on_ac))
+    let mut bat = bat?;
+    bat.on_ac |= mains;
+    Some(bat)
 }
 
-fn evaluate(limit: u32, current: &mut Mode) {
-    let Some((capacity, on_ac)) = battery_state() else { return };
-    if let Some(mode) = decide(limit, capacity, on_ac, *current) {
-        if write_mode(mode) {
-            info!("Battery limit {}%: battery at {}%, charger -> {}", limit, capacity, mode.as_str());
-            *current = mode;
+/// Applies the settings. Returns the new charger state and whether "charge to 100 % once"
+/// is finished (battery full).
+fn evaluate(s: Settings, current: Mode) -> (Mode, bool) {
+    let Some(bat) = battery_state() else { return (current, false) };
+    let finished = s.full_once && bat.full;
+    let full_once = s.full_once && !finished;
+    let mut mode = current;
+    if let Some(want) = decide(s.limit, bat.capacity, bat.on_ac, current, full_once) {
+        if write_mode(want) {
+            info!("Battery limit {}%: battery at {}%, charger -> {}", s.limit, bat.capacity, want.as_str());
+            mode = want;
         }
     }
+    (mode, finished)
 }
 
 /// Sysfs and WMI calls block: run them off the async workers.
-async fn evaluate_blocking(limit: u32, current: Mode) -> Mode {
-    tokio::task::spawn_blocking(move || {
-        let mut c = current;
-        evaluate(limit, &mut c);
-        c
-    })
-    .await
-    .unwrap_or(current)
+async fn evaluate_blocking(s: Settings, current: Mode) -> (Mode, bool) {
+    tokio::task::spawn_blocking(move || evaluate(s, current))
+        .await
+        .unwrap_or((current, false))
+}
+
+/// Re-evaluates and, if the full charge finished, clears it and tells the clients.
+async fn apply(rx: &mut watch::Receiver<Settings>, current: Mode) -> Mode {
+    let s = *rx.borrow_and_update();
+    let (mode, finished) = evaluate_blocking(s, current).await;
+    if finished {
+        if let Some(tx) = SETTINGS.get() {
+            tx.send_modify(|s| s.full_once = false);
+            info!("Battery limit: full charge done, back to the {}% limit", s.limit);
+            emit_changed().await;
+        }
+    }
+    mode
 }
 
 /// Starts the limiter with the saved limit. Does nothing if the driver lacks the attribute.
@@ -145,8 +183,8 @@ pub fn start(initial_limit: u32) {
     if !supported() {
         return;
     }
-    let (tx, mut rx) = watch::channel(sanitize(initial_limit));
-    if LIMIT.set(tx).is_err() {
+    let (tx, mut rx) = watch::channel(Settings { limit: sanitize(initial_limit), full_once: false });
+    if SETTINGS.set(tx).is_err() {
         return;
     }
     tokio::spawn(async move {
@@ -166,11 +204,10 @@ pub fn start(initial_limit: u32) {
             }
             .await;
 
-            let limit = *rx.borrow_and_update();
-            current = evaluate_blocking(limit, current).await;
+            current = apply(&mut rx, current).await;
 
             let Some((_conn, mut stream)) = stream else {
-                // No system bus / UPower yet: still follow limit changes, retry the signals later.
+                // No system bus / UPower yet: still follow setting changes, retry the signals later.
                 tokio::select! {
                     _ = rx.changed() => {}
                     _ = tokio::time::sleep(std::time::Duration::from_secs(30)) => {}
@@ -187,35 +224,60 @@ pub fn start(initial_limit: u32) {
                         if changed.is_err() { return; }
                     }
                 }
-                let limit = *rx.borrow_and_update();
-                current = evaluate_blocking(limit, current).await;
+                current = apply(&mut rx, current).await;
             }
         }
     });
 }
 
-/// New limit from D-Bus. Returns false if this laptop has no WMI charge control.
-pub fn set_limit(limit: u32) -> bool {
-    match LIMIT.get() {
-        Some(tx) => {
-            tx.send_replace(sanitize(limit));
-            true
-        }
-        None => false,
+/// Called once the daemon owns org.hp.omen, so changes can be signalled to the GUI.
+pub fn set_signal_conn(conn: Connection) {
+    let _ = SIGNAL_CONN.set(conn);
+}
+
+pub fn settings() -> Option<Settings> {
+    SETTINGS.get().map(|tx| *tx.borrow())
+}
+
+async fn emit_changed() {
+    let (Some(conn), Some(s)) = (SIGNAL_CONN.get(), settings()) else { return };
+    if let Ok(ctxt) = zbus::SignalContext::new(conn, "/org/hp/omen/Platform") {
+        let _ = crate::platform::PlatformService::battery_limit_changed(&ctxt, s.limit, s.full_once).await;
     }
+}
+
+/// New limit from D-Bus. Returns false if this laptop has no WMI charge control.
+pub async fn set_limit(limit: u32) -> bool {
+    let Some(tx) = SETTINGS.get() else { return false };
+    let limit = sanitize(limit);
+    tx.send_modify(|s| {
+        s.limit = limit;
+        if limit >= NO_LIMIT {
+            s.full_once = false;
+        }
+    });
+    emit_changed().await;
+    true
+}
+
+/// "Charge to 100 % once" on or off. Returns false if there is no WMI charge control.
+pub async fn set_full_once(enable: bool) -> bool {
+    let Some(tx) = SETTINGS.get() else { return false };
+    tx.send_modify(|s| s.full_once = enable && s.limit < NO_LIMIT);
+    emit_changed().await;
+    true
 }
 
 /// Called on daemon shutdown (also on system power-off).
 pub fn on_shutdown() {
-    let Some(tx) = LIMIT.get() else { return };
-    let limit = *tx.borrow();
-    if limit >= NO_LIMIT {
+    let Some(s) = settings() else { return };
+    if s.limit >= NO_LIMIT {
         return;
     }
-    let capacity = battery_state().map(|(c, _)| c).unwrap_or(0);
-    let mode = shutdown_mode(limit, capacity);
+    let capacity = battery_state().map(|b| b.capacity).unwrap_or(0);
+    let mode = shutdown_mode(s.limit, capacity, s.full_once);
     if write_mode(mode) {
-        info!("Battery limit {}%: shutting down at {}%, charger -> {}", limit, capacity, mode.as_str());
+        info!("Battery limit {}%: shutting down at {}%, charger -> {}", s.limit, capacity, mode.as_str());
     }
 }
 
@@ -226,28 +288,36 @@ mod tests {
     #[test]
     fn limit_with_hysteresis() {
         // No limit: always back to auto.
-        assert_eq!(decide(100, 90, true, Mode::Inhibit), Some(Mode::Auto));
-        assert_eq!(decide(100, 90, true, Mode::Auto), None);
+        assert_eq!(decide(100, 90, true, Mode::Inhibit, false), Some(Mode::Auto));
+        assert_eq!(decide(100, 90, true, Mode::Auto, false), None);
         // Reaching the limit stops charging.
-        assert_eq!(decide(80, 80, true, Mode::Auto), Some(Mode::Inhibit));
-        assert_eq!(decide(80, 85, true, Mode::Auto), Some(Mode::Inhibit));
+        assert_eq!(decide(80, 80, true, Mode::Auto, false), Some(Mode::Inhibit));
+        assert_eq!(decide(80, 85, true, Mode::Auto, false), Some(Mode::Inhibit));
         // Inside the band nothing changes.
-        assert_eq!(decide(80, 77, true, Mode::Inhibit), None);
-        assert_eq!(decide(80, 77, true, Mode::Auto), None);
-        // 5 points below, charging resumes.
-        assert_eq!(decide(80, 75, true, Mode::Inhibit), Some(Mode::Auto));
+        assert_eq!(decide(80, 60, true, Mode::Inhibit, false), None);
+        assert_eq!(decide(80, 60, true, Mode::Auto, false), None);
+        // 25 points below, charging resumes.
+        assert_eq!(decide(80, 55, true, Mode::Inhibit, false), Some(Mode::Auto));
+        assert_eq!(decide(85, 60, true, Mode::Inhibit, false), Some(Mode::Auto));
         // On battery nothing is written.
-        assert_eq!(decide(80, 90, false, Mode::Auto), None);
+        assert_eq!(decide(80, 90, false, Mode::Auto, false), None);
         // Hold left from shutdown becomes inhibit while running.
-        assert_eq!(decide(80, 78, true, Mode::Hold), Some(Mode::Inhibit));
+        assert_eq!(decide(80, 78, true, Mode::Hold, false), Some(Mode::Inhibit));
+    }
+
+    #[test]
+    fn full_charge_once_ignores_the_limit() {
+        assert_eq!(decide(80, 85, true, Mode::Inhibit, true), Some(Mode::Auto));
+        assert_eq!(decide(80, 85, true, Mode::Auto, true), None);
+        assert_eq!(shutdown_mode(80, 90, true), Mode::Auto);
     }
 
     #[test]
     fn shutdown_holds_only_at_the_limit() {
-        assert_eq!(shutdown_mode(80, 80), Mode::Hold);
-        assert_eq!(shutdown_mode(80, 92), Mode::Hold);
-        assert_eq!(shutdown_mode(80, 79), Mode::Auto);
-        assert_eq!(shutdown_mode(100, 100), Mode::Auto);
+        assert_eq!(shutdown_mode(80, 80, false), Mode::Hold);
+        assert_eq!(shutdown_mode(80, 92, false), Mode::Hold);
+        assert_eq!(shutdown_mode(80, 79, false), Mode::Auto);
+        assert_eq!(shutdown_mode(100, 100, false), Mode::Auto);
     }
 
     #[test]

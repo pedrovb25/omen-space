@@ -753,8 +753,9 @@ pub fn set_per_key_colors_sync(colors: Vec<String>) {
     });
 }
 
-/// Charge limit saved in the daemon (100 = no limit). None if the daemon is unreachable.
-pub fn get_battery_limit_sync() -> Option<u32> {
+/// Charge limit saved in the daemon (100 = no limit) and whether "charge to 100 % once" is
+/// on. None if the daemon is unreachable.
+pub fn get_battery_limit_sync() -> Option<(u32, bool)> {
     tokio::task::block_in_place(|| {
         get_runtime().block_on(async {
             let fetch = async {
@@ -762,11 +763,58 @@ pub fn get_battery_limit_sync() -> Option<u32> {
                 let proxy = PlatformProxy::new(&conn).await.ok()?;
                 let state = proxy.get_state().await.ok()?;
                 let json: serde_json::Value = serde_json::from_str(&state).ok()?;
-                json.get("battery_charge_limit").and_then(|v| v.as_u64()).map(|v| v as u32)
+                let limit = json.get("battery_charge_limit").and_then(|v| v.as_u64())? as u32;
+                let once = json.get("battery_full_charge_once").and_then(|v| v.as_bool()).unwrap_or(false);
+                Some((limit, once))
             };
             tokio::time::timeout(std::time::Duration::from_millis(500), fetch).await.ok().flatten()
         })
     })
+}
+
+pub fn set_battery_full_charge_once_sync(enable: bool) {
+    get_runtime().spawn(async move {
+        if let Ok(conn) = get_conn().await {
+            if let Ok(proxy) = PlatformProxy::new(&conn).await {
+                if let Err(e) = proxy.set_battery_full_charge_once(enable).await {
+                    notify_dbus_error("No se pudo cambiar la carga al 100 %", &e).await;
+                }
+            }
+        }
+    });
+}
+
+/// Follows the daemon's BatteryLimitChanged signal (limit, charge to 100 % once). The
+/// callback runs on the GTK main thread.
+#[allow(deprecated)]
+pub fn subscribe_battery_limit<F>(mut callback: F)
+where
+    F: FnMut((u32, bool)) + 'static,
+{
+    let (tx, rx) = glib::MainContext::channel(glib::Priority::default());
+    rx.attach(None, move |v| {
+        callback(v);
+        glib::ControlFlow::Continue
+    });
+    get_runtime().spawn(async move {
+        use zbus::export::futures_util::StreamExt;
+        loop {
+            if let Ok(conn) = get_conn().await {
+                if let Ok(proxy) = PlatformProxy::new(&conn).await {
+                    if let Ok(mut stream) = proxy.receive_battery_limit_changed().await {
+                        while let Some(signal) = stream.next().await {
+                            if let Ok(args) = signal.args() {
+                                if tx.send((args.limit, args.full_charge_once)).is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(3)).await;
+        }
+    });
 }
 
 pub fn set_battery_care_sync(limit: u32) {

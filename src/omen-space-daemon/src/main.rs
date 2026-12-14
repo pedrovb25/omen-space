@@ -108,6 +108,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
     };
 
+    battery_limit::set_signal_conn(_conn.clone());
+
     // Start zero-overhead hotkey monitor
     hotkey_monitor::HotkeyMonitor::start(_conn.clone());
 

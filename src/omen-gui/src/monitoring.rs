@@ -761,7 +761,12 @@ pub fn build_spec_header() -> gtk::Box {
         );
     }
     info.append(&grid);
+    info.set_hexpand(true);
     card.append(&info);
+    // Battery charge limit, sized to its content at the right of the card.
+    if let Some(limit_box) = crate::battery_limit_ui::build_card_box() {
+        card.append(&limit_box);
+    }
     card
 }
 

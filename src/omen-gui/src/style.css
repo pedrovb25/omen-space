@@ -358,6 +358,19 @@ progressbar > trough {
     font-weight: 500;
 }
 
+/* Battery charge limit inside the device card */
+.battery-limit-box {
+    background-color: alpha(@window_fg_color, 0.04);
+    border: 1px solid alpha(@window_fg_color, 0.08);
+    border-radius: 12px;
+    padding: 12px 14px;
+}
+
+.battery-limit-hint {
+    color: alpha(@window_fg_color, 0.60);
+    font-size: 11px;
+}
+
 /* ── App profile cards ────────────────────────────────────── */
 .app-profile-card {
     background-color: @card_bg_color;

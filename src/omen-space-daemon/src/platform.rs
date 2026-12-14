@@ -416,6 +416,7 @@ impl PlatformService {
             "prtsc_fix": g.config.prtsc_fix,
             "f1_fix": g.config.f1_fix,
             "battery_charge_limit": g.config.battery_charge_limit,
+            "battery_full_charge_once": crate::battery_limit::settings().is_some_and(|s| s.full_once),
         });
         snap.to_string()
     }
@@ -450,7 +451,7 @@ impl PlatformService {
             }
         }
 
-        if crate::battery_limit::set_limit(limit) {
+        if crate::battery_limit::set_limit(limit).await {
             set = true;
         }
 
@@ -607,6 +608,21 @@ impl PlatformService {
         let _ = Self::macro_key_pressed(&ctxt, "overlay").await;
         "OK".to_string()
     }
+
+    /// SetBatteryFullChargeOnce(enable) — charge to 100 % once, ignoring the limit; the
+    /// limit applies again when the battery is full.
+    async fn set_battery_full_charge_once(&self, enable: bool) -> String {
+        if crate::battery_limit::set_full_once(enable).await {
+            info!("Battery full charge once: {}", enable);
+            "OK".to_string()
+        } else {
+            "FAIL".to_string()
+        }
+    }
+
+    /// Battery limit or "charge to 100 % once" changed (also when the full charge ends).
+    #[zbus(signal)]
+    pub async fn battery_limit_changed(ctxt: &zbus::SignalContext<'_>, limit: u32, full_charge_once: bool) -> zbus::Result<()>;
 
     #[zbus(signal)]
     pub async fn macro_key_pressed(ctxt: &zbus::SignalContext<'_>, key_name: &str) -> zbus::Result<()>;
