@@ -171,7 +171,7 @@ fn build_ui(app: &adw::Application) {
         .application(app)
         .title(i18n::t("app_title"))
         .default_width(1150)
-        .default_height(890)
+        .default_height(865)
         .build();
 
     // Interface zoom (Ctrl+Shift+Plus / Ctrl+Shift+Minus, Ctrl+Shift+0 to reset).
