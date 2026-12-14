@@ -16,6 +16,42 @@ Kirigami.ApplicationWindow {
     // ── Shared state, fed by the daemon ────────────────────────────────
     property var specs: ({})
     property var stats: null
+    // 5-sample temperature averages and 60 s of watts (value, throttled), like the GTK window.
+    property var _cpuTemps: []
+    property var _gpuTemps: []
+    property int cpuAvg: 0
+    property int gpuAvg: 0
+    property var cpuWattHist: []
+    property var gpuWattHist: []
+    property bool cpuThrottled: false
+    property bool gpuThrottled: false
+    property int _lastThrottle: 0
+    // "VATIOS CPU" -> "Vatios CPU": KDE writes titles in sentence case.
+    function sentence(text) {
+        const keep = ["CPU", "GPU", "RAM", "NVME", "SSD", "HDD", "EC", "RGB", "BIOS", "OMEN"]
+        const words = String(text).split(" ").map(w => keep.includes(w.toUpperCase()) ? w.toUpperCase() : w.toLowerCase())
+        const s = words.join(" ")
+        return s.charAt(0).toUpperCase() + s.slice(1)
+    }
+    function ingestStats(s) {
+        const c = _cpuTemps.concat([s.cpu_temp]).slice(-5)
+        _cpuTemps = c
+        cpuAvg = Math.round(c.reduce((a, b) => a + b, 0) / c.length)
+        if (s.gpu_temp > 0) {
+            const g = _gpuTemps.concat([s.gpu_temp]).slice(-5)
+            _gpuTemps = g
+            gpuAvg = Math.round(g.reduce((a, b) => a + b, 0) / g.length)
+        } else {
+            _gpuTemps = []
+            gpuAvg = 0
+        }
+        cpuThrottled = (s.cpu_throttle_count > _lastThrottle && _lastThrottle > 0) || s.cpu_temp >= 95
+        gpuThrottled = s.gpu_temp >= 87 || (s.gpu_load > 0.9 && s.gpu_pwr >= 0 && s.gpu_pwr < 20)
+        _lastThrottle = s.cpu_throttle_count
+        cpuWattHist = cpuWattHist.concat([[s.cpu_pwr, cpuThrottled]]).slice(-60)
+        gpuWattHist = gpuWattHist.concat([[Math.max(0, s.gpu_pwr), gpuThrottled]]).slice(-60)
+        stats = s
+    }
     property string powerProfile: "balanced"
     property string fanMode: "auto"
     property int chargeLimit: 100
@@ -121,7 +157,7 @@ Kirigami.ApplicationWindow {
         function onDaemonSignal(iface, member, args) {
             const a = JSON.parse(args)
             if (member === "TelemetryUpdated") {
-                try { root.stats = JSON.parse(a[0]) } catch (e) {}
+                try { root.ingestStats(JSON.parse(a[0])) } catch (e) {}
             } else if (member === "FanModeChanged") {
                 root.fanMode = a[0]
             } else if (member === "BatteryLimitChanged") {
@@ -150,7 +186,7 @@ Kirigami.ApplicationWindow {
         { key: "appprof",     icon: "omen-profiles-symbolic.svg",    title: t("nav_app_profiles") },
         { key: "updater",     icon: "omen-updater-symbolic.svg",     title: t("nav_updater") }
     ]
-    property string currentPage: "performance"
+    property string currentPage: backend.startPage() || "performance"
     property bool sidebarCollapsed: false
 
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
@@ -181,7 +217,8 @@ Kirigami.ApplicationWindow {
                 Loader {
                     id: pageLoader
                     width: scroll.availableWidth
-                    sourceComponent: root.currentPage === "performance" ? performancePage : placeholderPage
+                    sourceComponent: root.currentPage === "performance" ? performancePage
+                                   : root.currentPage === "monitoring" ? monitorPage : placeholderPage
                 }
             }
         }
@@ -190,6 +227,10 @@ Kirigami.ApplicationWindow {
     Component {
         id: performancePage
         PerformancePage { app: root }
+    }
+    Component {
+        id: monitorPage
+        MonitorPage { app: root }
     }
     Component {
         id: placeholderPage

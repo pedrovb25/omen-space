@@ -10,30 +10,6 @@ ColumnLayout {
     required property var app
     spacing: Kirigami.Units.largeSpacing
 
-    // 5-sample moving average of temperatures, as the GTK window does.
-    property var cpuTemps: []
-    property var gpuTemps: []
-    property int cpuAvg: 0
-    property int gpuAvg: 0
-    Connections {
-        target: page.app
-        function onStatsChanged() {
-            const s = page.app.stats
-            if (!s) return
-            let c = page.cpuTemps.concat([s.cpu_temp]).slice(-5)
-            page.cpuTemps = c
-            page.cpuAvg = Math.round(c.reduce((a, b) => a + b, 0) / c.length)
-            if (s.gpu_temp > 0) {
-                let g = page.gpuTemps.concat([s.gpu_temp]).slice(-5)
-                page.gpuTemps = g
-                page.gpuAvg = Math.round(g.reduce((a, b) => a + b, 0) / g.length)
-            } else {
-                page.gpuTemps = []
-                page.gpuAvg = 0
-            }
-        }
-    }
-
     function setPower(p) {
         app.powerProfile = p
         app.call("Power", "SetPowerProfile", [["s", p]])
@@ -202,45 +178,10 @@ ColumnLayout {
             }
         }
 
-        RowLayout {
-            spacing: Kirigami.Units.largeSpacing
+        LiveRow {
+            app: page.app
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing
-            uniformCellSizes: true
-
-            MonitorCard {
-                app: page.app
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                iconSource: page.app.asset("cpu.svg")
-                title: "CPU"
-                barColor: "#E03355"
-                readonly property var s: page.app.stats
-                temp: s ? page.cpuAvg + "°C" : "──°C"
-                tempValue: s ? page.cpuAvg : 0
-                load: s ? s.cpu_load : 0
-                power: s ? s.cpu_pwr.toFixed(1) + "W" : "──W"
-                fan: s ? (s.fan1_rpm > 0 ? s.fan1_rpm : s.fan_rpm) + " " + page.app.t("mon_rpm") : "── RPM"
-            }
-            MonitorCard {
-                app: page.app
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                iconSource: page.app.asset("gpu.svg")
-                title: "GPU"
-                barColor: "#0099EE"
-                readonly property var s: page.app.stats
-                temp: s && s.gpu_temp > 0 && page.gpuAvg > 0 ? page.gpuAvg + "°C" : "--"
-                tempValue: page.gpuAvg
-                load: s ? s.gpu_load : 0
-                power: !s ? "──W" : s.gpu_pwr <= -1.5 ? "Idle" : s.gpu_pwr < 0 ? page.app.t("gpu_asleep") : s.gpu_pwr.toFixed(1) + "W"
-                fan: s ? (s.fan2_rpm > 0 ? s.fan2_rpm : s.fan_rpm) + " " + page.app.t("mon_rpm") : "── RPM"
-            }
-            DeviceCard {
-                app: page.app
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-            }
         }
     }
     Item { implicitHeight: Kirigami.Units.gridUnit }

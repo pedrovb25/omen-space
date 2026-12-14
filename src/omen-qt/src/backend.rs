@@ -65,6 +65,11 @@ pub mod qobject {
         #[cxx_name = "screenshotPath"]
         fn screenshot_path(self: &Backend) -> QString;
 
+        /// Page to open first (OMEN_QT_PAGE), for screenshots; empty means Rendimiento.
+        #[qinvokable]
+        #[cxx_name = "startPage"]
+        fn start_page(self: &Backend) -> QString;
+
         /// Opens the GTK window for the sections not ported yet.
         #[qinvokable]
         #[cxx_name = "openLegacy"]
@@ -161,6 +166,10 @@ impl qobject::Backend {
 
     pub fn screenshot_path(&self) -> QString {
         QString::from(&std::env::var("OMEN_QT_SCREENSHOT").unwrap_or_default())
+    }
+
+    pub fn start_page(&self) -> QString {
+        QString::from(&std::env::var("OMEN_QT_PAGE").unwrap_or_default())
     }
 
     pub fn open_legacy(&self) {

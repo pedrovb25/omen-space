@@ -6,5 +6,9 @@ Kirigami.Heading {
     property string upperText
     level: 4
     font.weight: Font.DemiBold
-    text: upperText.length ? upperText.charAt(0) + upperText.slice(1).toLowerCase() : ""
+    text: {
+        const keep = ["CPU", "GPU", "RAM", "NVME", "EC", "RGB", "BIOS"]
+        const s = upperText.split(" ").map(w => keep.includes(w.toUpperCase()) ? w.toUpperCase() : w.toLowerCase()).join(" ")
+        return s.charAt(0).toUpperCase() + s.slice(1)
+    }
 }
