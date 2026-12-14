@@ -3,7 +3,7 @@
 
   # OMEN Space · 8C75 Edition
 
-  **A fork of [OMEN Space](https://github.com/yunusemreyl/omen-space) tuned for the HP OMEN 17-db0xxx (board `8C75`) on Linux.**  
+  **A fork of [OMEN Space](https://github.com/omenspace/omen-space) tuned for the HP OMEN 17-db0xxx (board `8C75`) on Linux.**  
   Quiet and stable cooling, honest power controls and a desktop that stays in sync with KDE Plasma, all event-driven.
 
   <p>
@@ -23,12 +23,12 @@
 
 ## Why this fork
 
-OMEN Space supports a long list of HP OMEN, Victus and Transcend boards. On the **OMEN 17-db0xxx (8C75)** several things behaved differently from what the generic code expects. The most serious one: the Embedded Controller never restarts fans it has stopped, so in automatic mode a hot laptop could sit at **0 RPM at 95 °C** (upstream [#175](https://github.com/yunusemreyl/omen-space/issues/175)).
+OMEN Space supports a long list of HP OMEN, Victus and Transcend boards. On the **OMEN 17-db0xxx (8C75)** several things behaved differently from what the generic code expects. The most serious one: the Embedded Controller never restarts fans it has stopped, so in automatic mode a hot laptop could sit at **0 RPM at 95 °C** (upstream [#175](https://github.com/omenspace/omen-space/issues/175)).
 
 This fork fixes that and tunes the rest of the stack for this one machine. Every change was measured on the real hardware: EC register dumps, the BIOS fan table, thermal limits, and power and CPU-usage readings.
 
 > [!IMPORTANT]
-> This build is **tuned and tested only on board `8C75`**. Other OMEN, Victus or Transcend models should use the [upstream project](https://github.com/yunusemreyl/omen-space).
+> This build is **tuned and tested only on board `8C75`**. Other OMEN, Victus or Transcend models should use the [upstream project](https://github.com/omenspace/omen-space).
 
 ### Test machine
 
@@ -139,7 +139,7 @@ All credit for OMEN Space goes to its authors. This fork only adapts it to one b
 
 - **[yunusemreyl](https://github.com/yunusemreyl)**: OMEN Space lead developer
 - **[tuxov](https://github.com/tuxov)**: kernel module lead
-- The OMEN Space community contributors (see [upstream](https://github.com/yunusemreyl/omen-space#credits--license))
+- The OMEN Space community contributors (see [upstream](https://github.com/omenspace/omen-space#credits--license))
 - **[pedrovb25](https://github.com/pedrovb25)**: 8C75 fork, developed with the help of **Claude Opus 5.5** (Anthropic) for diagnosing the problems and reviewing the code
 
 Licensed under the **GPL-3.0 License**, like the original project.

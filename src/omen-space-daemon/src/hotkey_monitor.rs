@@ -25,6 +25,16 @@ pub(crate) fn resolve_hotkey(key_code: u16, shift_held: bool) -> Option<&'static
     }
 }
 
+/// Device-aware wrapper around [`resolve_hotkey`]: code 200 is also `KEY_PLAYCD`, which
+/// Bluetooth headsets send for Play (AVRCP), so it only counts as the raw Omen scancode on
+/// devices that do not also advertise `KEY_PAUSECD`.
+pub(crate) fn resolve_hotkey_for_device(key_code: u16, shift_held: bool, allow_raw_200: bool) -> Option<&'static str> {
+    if key_code == 200 && !allow_raw_200 {
+        return None;
+    }
+    resolve_hotkey(key_code, shift_held)
+}
+
 pub struct HotkeyMonitor;
 
 impl HotkeyMonitor {
@@ -54,10 +64,13 @@ impl HotkeyMonitor {
                             if has_prog1 {
                                 omen_device_found = true;
                             }
+                            // Media devices (Bluetooth AVRCP headsets) send Play as code 200 too.
+                            let allow_raw_200 = !dev.supported_keys()
+                                .is_some_and(|k| k.contains(Key::KEY_PAUSECD));
                             if is_keyboard && !is_mouse {
                                 if let Ok(stream) = dev.into_event_stream() {
                                     info!("HotkeyMonitor: listening to {:?}", path);
-                                    streams.push(stream);
+                                    streams.push(stream.map(move |ev| ev.map(|e| (e, allow_raw_200))));
                                 }
                             }
                         }
@@ -89,7 +102,7 @@ impl HotkeyMonitor {
             let mut left_shift = false;
             let mut right_shift = false;
 
-            while let Some(Ok(event)) = select_all.next().await {
+            while let Some(Ok((event, allow_raw_200))) = select_all.next().await {
                 if let evdev::InputEventKind::Key(key) = event.kind() {
                     let key_code = key.code();
 
@@ -102,7 +115,7 @@ impl HotkeyMonitor {
                     let shift_held = left_shift || right_shift;
 
                     if event.value() == 1 { // Key press
-                        let key_name = resolve_hotkey(key_code, shift_held);
+                        let key_name = resolve_hotkey_for_device(key_code, shift_held, allow_raw_200);
 
                         if let Some(name) = key_name {
                             info!("HotkeyMonitor: Detected Hotkey / Macro Key: {}", name);

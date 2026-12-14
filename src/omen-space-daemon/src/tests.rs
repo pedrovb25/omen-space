@@ -163,6 +163,17 @@ mod tests {
     }
 
     #[test]
+    fn bluetooth_play_is_not_the_omen_key() {
+        use crate::hotkey_monitor::resolve_hotkey_for_device;
+        // Media device (advertises KEY_PAUSECD): code 200 is KEY_PLAYCD from AVRCP.
+        assert_eq!(resolve_hotkey_for_device(200, false, false), None);
+        // Other keys on such a device still map normally.
+        assert_eq!(resolve_hotkey_for_device(148, false, false), Some("omen"));
+        // Keyboards keep the raw 200 scancode as the Omen key.
+        assert_eq!(resolve_hotkey_for_device(200, false, true), Some("omen"));
+    }
+
+    #[test]
     fn shift_f2_opens_the_overlay_but_plain_f2_does_not() {
         use crate::hotkey_monitor::resolve_hotkey;
         use evdev::Key;

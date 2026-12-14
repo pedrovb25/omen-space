@@ -18,6 +18,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+
+/// Wakes the software animation loop after a state change. While there is nothing to animate
+/// (keyboard off, static colour, no software-driven keyboard) the loop parks here instead of
+/// waking up on a timer. `notify_one` keeps a permit if the loop is busy, so no change is lost.
+static ANIM_WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 use zbus::interface;
 use log::{info, warn, error};
 use std::path::Path;
@@ -760,14 +765,15 @@ impl RgbService {
             g.evdev_monitor.set_active(is_interactive);
 
             if !has_per_key && !has_old_sysfs {
+                // No software-driven keyboard on this machine: nothing to animate, ever.
                 drop(g);
-                tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+                ANIM_WAKE.notified().await;
                 continue;
             }
-            if !g.config.power || g.config.mode == "static" || g.config.mode == "per_key_custom" { 
+            if !g.config.power || g.config.mode == "static" || g.config.mode == "per_key_custom" {
                 drop(g);
-                tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-                continue; 
+                ANIM_WAKE.notified().await;
+                continue;
             }
 
             let brightness = g.config.brightness;
@@ -788,7 +794,8 @@ impl RgbService {
                     }
                     last_per_key_colors.clear();
                     drop(g);
-                    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+                    // The MCU animates by itself; nothing to do until the effect changes.
+                    ANIM_WAKE.notified().await;
                     continue;
                 }
             }
@@ -907,6 +914,8 @@ impl RgbService {
         }
     }
     async fn apply_state(inner: Arc<Mutex<RgbInner>>) {
+        // Every state change goes through here: let the animation loop re-evaluate it.
+        ANIM_WAKE.notify_one();
         let mut g = inner.lock().await;
 
         // detect() is only run once at startup and cached in `hw`. If the kernel

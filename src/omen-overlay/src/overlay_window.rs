@@ -90,7 +90,7 @@ impl OverlayWindow {
             .build();
 
         let brand_icon = gtk::Image::builder()
-            .icon_name("preferences-desktop-display-symbolic")
+            .icon_name("monitor-symbolic")
             .pixel_size(20)
             .build();
         header.append(&brand_icon);
@@ -142,9 +142,9 @@ impl OverlayWindow {
             .build();
 
         let power_modes = [
-            ("power-saver", crate::i18n::t("quiet"), "1", crate::i18n::t("eco_silent"), "active-eco", "power-profile-power-saver-symbolic"),
-            ("balanced", crate::i18n::t("default"), "2", crate::i18n::t("balanced"), "active", "power-profile-balanced-symbolic"),
-            ("performance", crate::i18n::t("performance"), "3", crate::i18n::t("max_power"), "active-perf", "power-profile-performance-symbolic"),
+            ("power-saver", crate::i18n::t("quiet"), "1", crate::i18n::t("eco_silent"), "active-eco", "battery-profile-powersave-symbolic"),
+            ("balanced", crate::i18n::t("default"), "2", crate::i18n::t("balanced"), "active", "battery-profile-balanced-symbolic"),
+            ("performance", crate::i18n::t("performance"), "3", crate::i18n::t("max_power"), "active-perf", "battery-profile-performance-symbolic"),
         ];
 
         let mut p_btns = Vec::new();

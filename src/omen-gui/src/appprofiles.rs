@@ -153,9 +153,9 @@ async fn reload_profiles(container: &gtk::Box) {
 
                 let icon = match profile.process_name.as_str() {
                     "cyberpunk2077" | "cs2" | "dota2" | "eldenring" | "witcher3" | "steam" => "applications-games-symbolic",
-                    "code" => "text-editor-symbolic",
-                    "firefox" => "web-browser-symbolic",
-                    "spotify" => "multimedia-audio-player-symbolic",
+                    "code" => "document-edit-symbolic",
+                    "firefox" => "internet-web-browser-symbolic",
+                    "spotify" => "applications-multimedia-symbolic",
                     "blender" => "applications-graphics-symbolic",
                     _ => "application-x-executable",
                 };

@@ -7,8 +7,8 @@ use crate::i18n;
    updater.rs — Latest upstream release & firmware
    ───────────────────────────────────────────────────────────── */
 
-const UPSTREAM_RELEASES_URL: &str = "https://github.com/yunusemreyl/omen-space/releases";
-const UPSTREAM_LATEST_API: &str = "https://api.github.com/repos/yunusemreyl/omen-space/releases/latest";
+const UPSTREAM_RELEASES_URL: &str = "https://github.com/omenspace/omen-space/releases";
+const UPSTREAM_LATEST_API: &str = "https://api.github.com/repos/omenspace/omen-space/releases/latest";
 
 async fn curl_fetch(url: &str) -> Result<String, String> {
     let out = tokio::process::Command::new("curl")
@@ -48,7 +48,7 @@ pub fn build_page(window: &adw::ApplicationWindow) -> gtk::Box {
         .build();
 
     let status_page = adw::StatusPage::builder()
-        .icon_name("software-update-available-symbolic")
+        .icon_name("system-software-update-symbolic")
         .title(i18n::t("title_updater"))
         .description(i18n::t("updater_desc"))
         .margin_top(18)
@@ -81,7 +81,7 @@ pub fn build_page(window: &adw::ApplicationWindow) -> gtk::Box {
         .build();
     release_row.add_prefix(
         &gtk::Image::builder()
-            .icon_name("software-update-available-symbolic")
+            .icon_name("system-software-update-symbolic")
             .pixel_size(24)
             .margin_end(12)
             .build(),
@@ -93,7 +93,7 @@ pub fn build_page(window: &adw::ApplicationWindow) -> gtk::Box {
         .build();
     release_row.add_suffix(&tag_label);
     let open_btn = gtk::Button::builder()
-        .icon_name("web-browser-symbolic")
+        .icon_name("internet-web-browser-symbolic")
         .tooltip_text(i18n::t("upstream_open_releases"))
         .valign(gtk::Align::Center)
         .build();
@@ -162,9 +162,9 @@ pub fn build_page(window: &adw::ApplicationWindow) -> gtk::Box {
     fw_group.add(&dkms_row);
 
     let icons = [
-        "firmware-motherboard-symbolic",
-        "cpu-symbolic",
-        "video-display-symbolic",
+        "computer-symbolic",
+        "cpu",
+        "monitor-symbolic",
     ];
     for (i, (device, ver)) in [
         ("HP BIOS", specs.bios_version.as_str()),

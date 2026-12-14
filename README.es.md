@@ -3,7 +3,7 @@
 
   # OMEN Space · Edición 8C75
 
-  **Fork de [OMEN Space](https://github.com/yunusemreyl/omen-space) optimizado para el HP OMEN 17-db0xxx (placa `8C75`) en Linux.**  
+  **Fork de [OMEN Space](https://github.com/omenspace/omen-space) optimizado para el HP OMEN 17-db0xxx (placa `8C75`) en Linux.**  
   Refrigeración silenciosa y estable, controles de energía fieles al hardware y un escritorio sincronizado con KDE Plasma, todo funcionando por eventos.
 
   <p>
@@ -23,12 +23,12 @@
 
 ## Por qué este fork
 
-OMEN Space es compatible con una larga lista de placas HP OMEN, Victus y Transcend. En el **OMEN 17-db0xxx (8C75)** varias cosas no se comportaban como el código genérico espera. La más grave: el controlador embebido (EC) nunca vuelve a arrancar los ventiladores que ha parado, así que en modo automático el portátil podía quedarse a **0 RPM con 95 °C** (issue [#175](https://github.com/yunusemreyl/omen-space/issues/175) del proyecto original).
+OMEN Space es compatible con una larga lista de placas HP OMEN, Victus y Transcend. En el **OMEN 17-db0xxx (8C75)** varias cosas no se comportaban como el código genérico espera. La más grave: el controlador embebido (EC) nunca vuelve a arrancar los ventiladores que ha parado, así que en modo automático el portátil podía quedarse a **0 RPM con 95 °C** (issue [#175](https://github.com/omenspace/omen-space/issues/175) del proyecto original).
 
 Este fork corrige eso y ajusta el resto del programa para esta máquina concreta. Cada cambio se ha medido en el hardware real: volcados de registros del EC, la tabla de ventiladores de la BIOS, límites térmicos y lecturas de consumo y uso de CPU.
 
 > [!IMPORTANT]
-> Esta versión está **ajustada y probada solo en la placa `8C75`**. Para otros modelos OMEN, Victus o Transcend, usa el [proyecto original](https://github.com/yunusemreyl/omen-space).
+> Esta versión está **ajustada y probada solo en la placa `8C75`**. Para otros modelos OMEN, Victus o Transcend, usa el [proyecto original](https://github.com/omenspace/omen-space).
 
 ### Equipo de pruebas
 
@@ -139,7 +139,7 @@ Todo el mérito de OMEN Space es de sus autores; este fork solo lo adapta a una 
 
 - **[yunusemreyl](https://github.com/yunusemreyl)**: desarrollador principal de OMEN Space
 - **[tuxov](https://github.com/tuxov)**: responsable del módulo del kernel
-- Los colaboradores de la comunidad de OMEN Space (ver el [proyecto original](https://github.com/yunusemreyl/omen-space#credits--license))
+- Los colaboradores de la comunidad de OMEN Space (ver el [proyecto original](https://github.com/omenspace/omen-space#credits--license))
 - **[pedrovb25](https://github.com/pedrovb25)**: fork para la 8C75, desarrollado con la ayuda de **Claude Opus 5.5** (Anthropic) para diagnosticar los problemas y revisar el código
 
 Licencia **GPL-3.0**, igual que el proyecto original.

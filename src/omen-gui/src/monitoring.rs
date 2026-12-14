@@ -632,7 +632,7 @@ fn build_battery_card() -> BatteryCardUI {
         .spacing(8)
         .build();
     r1.append(&gtk::Image::builder()
-        .icon_name("battery-symbolic")
+        .icon_name("battery-full-symbolic")
         .pixel_size(18)
         .build());
     r1.append(&gtk::Label::builder()
