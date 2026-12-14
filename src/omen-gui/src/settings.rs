@@ -247,24 +247,43 @@ pub fn build_page(window: &adw::ApplicationWindow, on_lang_changed: Option<Rc<dy
         .title(i18n::t("battery_care"))
         .subtitle(&bat_sub)
         .build();
-    // The daemon can only cap charging through charge_control_end_threshold; without it the
-    // switch would claim a limit that is never applied.
-    let charge_limit_supported = std::fs::read_dir("/sys/class/power_supply")
-        .map(|entries| {
-            entries.flatten().any(|e| {
-                e.file_name().to_string_lossy().starts_with("BAT")
-                    && e.path().join("charge_control_end_threshold").exists()
+    // The daemon caps charging through charge_control_end_threshold or, on HP boards
+    // without it (8C75), through the hp-wmi battery_charge_mode attribute (WMI 0x2B).
+    let charge_limit_supported = std::path::Path::new("/sys/devices/platform/hp-wmi/battery_charge_mode").exists()
+        || std::fs::read_dir("/sys/class/power_supply")
+            .map(|entries| {
+                entries.flatten().any(|e| {
+                    e.file_name().to_string_lossy().starts_with("BAT")
+                        && e.path().join("charge_control_end_threshold").exists()
+                })
             })
-        })
-        .unwrap_or(false);
+            .unwrap_or(false);
+
+    // Limit choices: 60..=95 % in steps of 5 (100 % = switch off).
+    const LIMITS: [u32; 8] = [60, 65, 70, 75, 80, 85, 90, 95];
+    let limit_strings: Vec<String> = LIMITS.iter().map(|l| format!("{} %", l)).collect();
+    let limit_strs: Vec<&str> = limit_strings.iter().map(|s| s.as_str()).collect();
+    let limit_row = adw::ComboRow::builder()
+        .title(i18n::t("battery_limit_title"))
+        .model(&gtk::StringList::new(&limit_strs))
+        .build();
+
+    // The daemon owns the limit; the old local "battery_care" flag is only a fallback.
+    let daemon_limit = crate::daemon_client::get_battery_limit_sync()
+        .unwrap_or(if init_battery_care { 80 } else { 100 });
+    let init_index = LIMITS.iter().position(|&l| l >= daemon_limit.min(95)).unwrap_or(4) as u32;
+    limit_row.set_selected(if daemon_limit >= 100 { 4 } else { init_index });
+
     if charge_limit_supported {
-        battery_row.set_active(init_battery_care);
+        battery_row.set_active(daemon_limit < 100);
     } else {
         battery_row.set_active(false);
         battery_row.set_sensitive(false);
         battery_row.set_subtitle(i18n::t("battery_care_unsupported"));
     }
+    limit_row.set_visible(charge_limit_supported && battery_row.is_active());
     perf_group.add(&battery_row);
+    perf_group.add(&limit_row);
 
     let thermal_row = adw::SwitchRow::builder()
         .title(i18n::t("thermal_alerts"))
@@ -331,12 +350,27 @@ pub fn build_page(window: &adw::ApplicationWindow, on_lang_changed: Option<Rc<dy
     startup_mode_row.connect_selected_notify(move |_| s3());
     
     let s4 = save_settings_rc.clone();
+    let apply_limit = {
+        let battery_row = battery_row.clone();
+        let limit_row = limit_row.clone();
+        move || {
+            let limit = if battery_row.is_active() {
+                LIMITS.get(limit_row.selected() as usize).copied().unwrap_or(80)
+            } else {
+                100
+            };
+            crate::daemon_client::set_battery_care_sync(limit);
+        }
+    };
+    let apply_limit = Rc::new(apply_limit);
+    let lr = limit_row.clone();
+    let al = apply_limit.clone();
     battery_row.connect_active_notify(move |r| {
         s4();
-        // apply to daemon immediately
-        let limit = if r.is_active() { 80 } else { 100 };
-        crate::daemon_client::set_battery_care_sync(limit);
+        lr.set_visible(r.is_active());
+        al();
     });
+    limit_row.connect_selected_notify(move |_| apply_limit());
     
     let s5 = save_settings_rc.clone();
     thermal_row.connect_active_notify(move |_| {

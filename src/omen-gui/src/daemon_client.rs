@@ -753,6 +753,22 @@ pub fn set_per_key_colors_sync(colors: Vec<String>) {
     });
 }
 
+/// Charge limit saved in the daemon (100 = no limit). None if the daemon is unreachable.
+pub fn get_battery_limit_sync() -> Option<u32> {
+    tokio::task::block_in_place(|| {
+        get_runtime().block_on(async {
+            let fetch = async {
+                let conn = get_conn().await.ok()?;
+                let proxy = PlatformProxy::new(&conn).await.ok()?;
+                let state = proxy.get_state().await.ok()?;
+                let json: serde_json::Value = serde_json::from_str(&state).ok()?;
+                json.get("battery_charge_limit").and_then(|v| v.as_u64()).map(|v| v as u32)
+            };
+            tokio::time::timeout(std::time::Duration::from_millis(500), fetch).await.ok().flatten()
+        })
+    })
+}
+
 pub fn set_battery_care_sync(limit: u32) {
     let rt = get_runtime();
     rt.spawn(async move {

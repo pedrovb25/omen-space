@@ -241,6 +241,8 @@ impl PlatformService {
 
     pub async fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let config = PlatformConfig::load();
+        // WMI 0x2B charge limit (boards without charge_control_end_threshold, e.g. 8C75).
+        crate::battery_limit::start(config.battery_charge_limit);
 
         let mut static_info: HashMap<String, serde_json::Value> = HashMap::new();
         let hostname = if !read_dmi("hostname").is_empty() && read_dmi("hostname") != "Unknown" {
@@ -431,9 +433,10 @@ impl PlatformService {
         "OK".to_string()
     }
 
-    /// SetBatteryCare(limit) — clamps to [50,100], writes to sysfs.
+    /// SetBatteryCare(limit) — 100 = no limit, otherwise 50..=95. Uses the kernel's
+    /// charge_control_end_threshold when present, else the WMI 0x2B limiter (battery_limit).
     async fn set_battery_care(&self, limit: u32) -> String {
-        let limit = limit.clamp(50, 100);
+        let limit = crate::battery_limit::sanitize(limit);
         {
             let mut g = self.inner.lock().await;
             g.config.battery_charge_limit = limit;
@@ -445,6 +448,10 @@ impl PlatformService {
             for entry in entries.filter_map(Result::ok) {
                 if tokio::fs::write(&entry, limit.to_string()).await.is_ok() { set = true; }
             }
+        }
+
+        if crate::battery_limit::set_limit(limit) {
+            set = true;
         }
 
         if set {

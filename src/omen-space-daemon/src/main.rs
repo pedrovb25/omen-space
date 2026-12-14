@@ -7,6 +7,7 @@ mod power;
 mod rgb;
 mod mux;
 mod platform;
+mod battery_limit;
 mod undervolt;
 mod capabilities;
 mod ryzen;
@@ -138,6 +139,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     info!("Shutdown signal received.");
     fan_service.release_ec_fan_level().await;
+    // Leave the charger in the right state for power-off (hold only at the limit).
+    let _ = tokio::task::spawn_blocking(battery_limit::on_shutdown).await;
 
     // Exit right away: returning would drop the runtime, which waits for blocking reads that
     // never finish (e.g. the uleds keyboard-backlight listener) until systemd kills us after

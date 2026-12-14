@@ -221,6 +221,7 @@ pub trait Rgb {
     default_path = "/org/hp/omen/Platform"
 )]
 pub trait Platform {
+    async fn get_state(&self) -> zbus::Result<String>;
     async fn set_battery_care(&self, limit: u32) -> zbus::Result<String>;
     async fn run_fan_cleaning(&self) -> zbus::Result<String>;
     async fn toggle_overlay(&self) -> zbus::Result<String>;
