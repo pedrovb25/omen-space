@@ -5,6 +5,7 @@ members = [
     "src/omen-tray",
     "src/omen-gui",
     "src/omen-overlay", "src/omen-types",
+    "src/omen-qt",
 ]
 resolver = "2"
 
