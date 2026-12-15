@@ -68,6 +68,12 @@ Kirigami.ApplicationWindow {
         running: backend.screenshotPath() !== ""
         onTriggered: {
             console.warn("OMEN page height", root.currentPageItem ? root.currentPageItem.implicitHeight : -1)
+            // Test helper: a screenshot path containing "bottom" captures the end of the page.
+            if (backend.screenshotPath().indexOf("bottom") >= 0) {
+                const sv = pageStackLayout.children[pageStackLayout.currentIndex]
+                const f = sv ? sv.contentItem : null
+                if (f && f.contentHeight !== undefined) f.contentY = Math.max(0, f.contentHeight - f.height)
+            }
             mainPage.grabToImage(function(r) {
             r.saveToFile(backend.screenshotPath())
             Qt.quit()
@@ -75,7 +81,25 @@ Kirigami.ApplicationWindow {
         }
     }
 
-    function t(key) { return backend.tr(key) }
+    // Bumped when the language changes so every t() binding re-evaluates.
+    property int langRev: 0
+    function t(key) { langRev; return backend.tr(key) }
+    function setLanguage(index) { backend.setLanguage(index); langRev++ }
+    function language() { return backend.language() }
+    function languageNames() { return JSON.parse(backend.languageNames()) }
+    signal userSettingsChanged()
+    function setSettingsKey(key, value) { backend.setSettingsKey(key, JSON.stringify(value)); userSettingsChanged() }
+    function desktopApps() { try { return JSON.parse(backend.desktopApps()) } catch (e) { return [] } }
+    function pathExists(p) { return backend.pathExists(p) }
+    function appVersion() { return backend.appVersion() }
+    property var _cmdPending: ({})
+    property int _cmdNext: 1
+    // Runs a program in the background; cb(code, stdout, stderr).
+    function runCommand(program, args, cb) {
+        const id = _cmdNext++
+        _cmdPending[id] = cb
+        backend.runCommand(id, program, JSON.stringify(args))
+    }
     function asset(name) { return backend.assetUrl(name) }
     function symbolic(name, color) { return backend.symbolicUrl(name, color.toString()) }
     function openLegacy() { backend.openLegacy() }
@@ -158,6 +182,11 @@ Kirigami.ApplicationWindow {
 
     Connections {
         target: backend
+        function onCommandFinished(id, code, out, err) {
+            const cb = root._cmdPending[id]
+            delete root._cmdPending[id]
+            if (cb) cb(code, out, err)
+        }
         function onReply(id, ok, json) {
             const cb = root._pending[id]
             delete root._pending[id]
@@ -256,6 +285,9 @@ Kirigami.ApplicationWindow {
         case "undervolt": return undervoltPage
         case "mux": return muxPage
         case "rgb": return rgbPage
+        case "appprof": return appProfilesPage
+        case "updater": return updaterPage
+        case "settings": return settingsPage
         default: return placeholderPage
         }
     }
@@ -284,6 +316,18 @@ Kirigami.ApplicationWindow {
     Component {
         id: rgbPage
         RgbPage { app: root }
+    }
+    Component {
+        id: appProfilesPage
+        AppProfilesPage { app: root }
+    }
+    Component {
+        id: updaterPage
+        UpdaterPage { app: root }
+    }
+    Component {
+        id: settingsPage
+        SettingsPage { app: root }
     }
     Component {
         id: placeholderPage

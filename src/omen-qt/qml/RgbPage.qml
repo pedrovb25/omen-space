@@ -23,6 +23,9 @@ ColumnLayout {
     property real speed: 50
     property real brightness: 100
     property bool lightbarHw: false
+    // Ajustes > "Lightbar UI"; ignored without a lightbar so the reason stays visible.
+    property bool lightbarPref: true
+    readonly property bool lightbarShown: !lightbarHw || lightbarPref
 
     readonly property var effects: zones === 1
         ? [["static", "effect_static"], ["breathing", "effect_breathing"], ["cycle", "effect_cycle"]]
@@ -41,6 +44,7 @@ ColumnLayout {
         const product = (app.specs.product_name || "").toLowerCase()
         zones = st.zone_override === 2 ? 1 : 4
         lightbarHw = /desktop|transcend|max/.test(product)
+        lightbarPref = st.lightbar_enabled !== undefined ? st.lightbar_enabled : true
         app.callJson("Rgb", "GetState", [], function(ok, s) {
             loaded = true
             if (!ok || !s) { colorKeys(); return }
@@ -56,6 +60,15 @@ ColumnLayout {
         })
     }
     Component.onCompleted: load()
+    Connections {
+        target: page.app
+        function onUserSettingsChanged() {
+            const st = page.app.userSettings()
+            page.lightbarPref = st.lightbar_enabled !== undefined ? st.lightbar_enabled : true
+            const z = st.zone_override === 2 ? 1 : 4
+            if (z !== page.zones) { page.zones = z; page.colorKeys() }
+        }
+    }
 
     function setEffect(m) {
         effect = m
@@ -215,6 +228,7 @@ ColumnLayout {
         // Lightbar: shown greyed out with the reason on laptops without one, as in GTK.
         SettingsGroup {
             title: page.app.t("lightbar_group")
+            visible: page.lightbarShown
             description: page.lightbarHw ? page.app.t("lightbar_desc") : page.app.t("lightbar_unsupported")
             enabled: page.lightbarHw
             ColumnLayout {
@@ -271,7 +285,7 @@ ColumnLayout {
         }
 
         SettingsGroup {
-            visible: lbEnable.checked
+            visible: lbEnable.checked && page.lightbarShown
             title: page.app.t("lightbar_segments")
             enabled: page.lightbarHw
             ColumnLayout {

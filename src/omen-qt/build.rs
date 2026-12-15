@@ -4,6 +4,13 @@ fn main() {
     CxxQtBuilder::new_qml_module(
         QmlModule::new("org.hp.omenspace").qml_files([
             "qml/Main.qml",
+            "qml/ActionRow.qml",
+            "qml/SwitchRow.qml",
+            "qml/ComboRow.qml",
+            "qml/PageHeader.qml",
+            "qml/AppProfilesPage.qml",
+            "qml/UpdaterPage.qml",
+            "qml/SettingsPage.qml",
             "qml/Sidebar.qml",
             "qml/PlaceholderPage.qml",
             "qml/PerformancePage.qml",

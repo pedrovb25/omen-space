@@ -601,7 +601,6 @@ fn translate_tr(key: &'static str) -> &'static str {
         "kb_global_color" => "Tüm Klavyenin Rengi (Global Color):",
         "kb_reset_default" => "Varsayılana Sıfırla",
         "lightbar_title" => "4-Segment Lightbar (Ön / Kasa Işık Şeridi)",
-        "lightbar_sync_btn" => "Tümünü eşitle",
         "lightbar_sync_btn" => "Tüm Segmentleri Boya",
         "lb_seg_1" => "Bölge 1 (Sol)",
         "lb_seg_2" => "Bölge 2 (Orta-Sol)",

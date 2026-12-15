@@ -12,8 +12,28 @@ use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, Q
 // (qqc2-desktop-style) draws with QStyle and needs it, or Kirigami falls back to plain colours.
 use cxx_qt_lib_extras::QApplication;
 
+/// Interface zoom from Ajustes ("ui_scale" in settings.json, shared with the GTK window),
+/// applied as Qt's scale factor when the window starts.
+fn apply_ui_scale() {
+    if std::env::var_os("QT_SCALE_FACTOR").is_some() {
+        return;
+    }
+    let Ok(home) = std::env::var("HOME") else { return };
+    let scale = std::fs::read_to_string(format!("{home}/.config/omenspace/settings.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|j| j.get("ui_scale").and_then(|v| v.as_f64()));
+    if let Some(s) = scale {
+        if (s - 1.0).abs() > 0.001 && (0.8..=2.0).contains(&s) {
+            // Still single-threaded here, before Qt or any worker thread starts.
+            std::env::set_var("QT_SCALE_FACTOR", format!("{s}"));
+        }
+    }
+}
+
 fn main() {
     i18n::init();
+    apply_ui_scale();
     // Breeze look for Qt Quick Controls unless the user picked another style.
     if std::env::var_os("QT_QUICK_CONTROLS_STYLE").is_none() {
         QQuickStyle::set_style(&QString::from("org.kde.desktop"));
