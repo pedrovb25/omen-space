@@ -81,6 +81,7 @@ Kirigami.ApplicationWindow {
     function openLegacy() { backend.openLegacy() }
     function nvidiaDriver() { return backend.nvidiaDriver() }
     function reboot() { backend.reboot() }
+    function userSettings() { try { return JSON.parse(backend.settingsJson()) } catch (e) { return {} } }
     // Every daemon signal, for pages that listen to their own (e.g. GpuModeChanged).
     signal daemonSignalReceived(string member, var args)
 
@@ -254,6 +255,7 @@ Kirigami.ApplicationWindow {
         case "monitoring": return monitorPage
         case "undervolt": return undervoltPage
         case "mux": return muxPage
+        case "rgb": return rgbPage
         default: return placeholderPage
         }
     }
@@ -278,6 +280,10 @@ Kirigami.ApplicationWindow {
     Component {
         id: muxPage
         MuxPage { app: root }
+    }
+    Component {
+        id: rgbPage
+        RgbPage { app: root }
     }
     Component {
         id: placeholderPage

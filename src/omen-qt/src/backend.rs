@@ -70,6 +70,11 @@ pub mod qobject {
         #[cxx_name = "nvidiaDriver"]
         fn nvidia_driver(self: &Backend) -> QString;
 
+        /// ~/.config/omenspace/settings.json as text ("{}" when missing), shared with the GTK window.
+        #[qinvokable]
+        #[cxx_name = "settingsJson"]
+        fn settings_json(self: &Backend) -> QString;
+
         /// Restarts the computer (after a GPU mode change).
         #[qinvokable]
         fn reboot(self: &Backend);
@@ -188,6 +193,14 @@ impl qobject::Backend {
             })
             .unwrap_or_else(|| "Unknown".to_string());
         QString::from(&version)
+    }
+
+    pub fn settings_json(&self) -> QString {
+        let text = std::env::var("HOME")
+            .ok()
+            .and_then(|home| std::fs::read_to_string(format!("{home}/.config/omenspace/settings.json")).ok())
+            .unwrap_or_else(|| "{}".to_string());
+        QString::from(&text)
     }
 
     pub fn reboot(&self) {
