@@ -65,6 +65,15 @@ pub mod qobject {
         #[cxx_name = "screenshotPath"]
         fn screenshot_path(self: &Backend) -> QString;
 
+        /// NVIDIA driver version from /proc, "Unknown" without the driver.
+        #[qinvokable]
+        #[cxx_name = "nvidiaDriver"]
+        fn nvidia_driver(self: &Backend) -> QString;
+
+        /// Restarts the computer (after a GPU mode change).
+        #[qinvokable]
+        fn reboot(self: &Backend);
+
         /// Page to open first (OMEN_QT_PAGE), for screenshots; empty means Rendimiento.
         #[qinvokable]
         #[cxx_name = "startPage"]
@@ -166,6 +175,23 @@ impl qobject::Backend {
 
     pub fn screenshot_path(&self) -> QString {
         QString::from(&std::env::var("OMEN_QT_SCREENSHOT").unwrap_or_default())
+    }
+
+    pub fn nvidia_driver(&self) -> QString {
+        let version = std::fs::read_to_string("/proc/driver/nvidia/version")
+            .ok()
+            .and_then(|text| {
+                let line = text.lines().find(|l| l.contains("NVRM version:"))?.to_string();
+                line.split_whitespace()
+                    .find(|p| p.contains('.') && p.starts_with(|c: char| c.is_ascii_digit()))
+                    .map(|v| format!("{v} (NVIDIA Open Kernel)"))
+            })
+            .unwrap_or_else(|| "Unknown".to_string());
+        QString::from(&version)
+    }
+
+    pub fn reboot(&self) {
+        let _ = std::process::Command::new("systemctl").arg("reboot").spawn();
     }
 
     pub fn start_page(&self) -> QString {

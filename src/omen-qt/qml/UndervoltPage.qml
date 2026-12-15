@@ -17,6 +17,8 @@ ColumnLayout {
     property int tjMax: 100
     property string ryzenWarning: ""
     property bool loaded: false
+    // Hidden until the daemon answered (or is not there), so the Intel texts never flash on AMD.
+    opacity: loaded || !app.daemonOnline ? 1 : 0
     // What the daemon has now; Apply only sends what changed.
     property int loadedCore: 0
     property int loadedCache: 0
@@ -50,7 +52,7 @@ ColumnLayout {
             pl1Row.value = 45; pl2Row.value = 95
         }
         app.callJson("Undervolt", "GetState", [], function(ok, st) {
-            if (!ok || !st) return
+            if (!ok || !st) { loaded = true; return }
             isAmd = st.is_amd === true || up.includes("AMD")
             voltageLocked = cpuLocked(cpu) || st.voltage_locked === true
             ryzenWarning = st.warning || ""
@@ -77,12 +79,9 @@ ColumnLayout {
     }
     function loadLimits() {
         app.callJson("Power", "GetPowerProfile", [], function(ok, st) {
-            if (!ok || !st) return
+            if (!ok || !st) { loaded = true; return }
             const amd = st.is_amd === true
             const custom = st.pl_enabled === true
-            if (amd) {
-                pl1Sub = pl2Sub = app.t(custom ? "amd_pl_custom" : "amd_pl_firmware")
-            }
             if (st.boot_pl1_w != null) { defPl1 = st.boot_pl1_w; pl1Sub = app.t("pl1_sub") + " (Boot default: " + Math.round(st.boot_pl1_w) + " W)" }
             if (st.boot_pl2_w != null) { defPl2 = st.boot_pl2_w; pl2Sub = app.t("pl2_sub") + " (Boot default: " + Math.round(st.boot_pl2_w) + " W)" }
             if (!amd) {
@@ -91,11 +90,15 @@ ColumnLayout {
             }
             loadedPl1 = Math.round(pl1Row.value)
             loadedPl2 = Math.round(pl2Row.value)
-            loaded = true
-            if (!amd) return
+            if (!amd) { loaded = true; return }
             // AMD: the firmware's live limits for the current profile, read once per visit.
             app.callJson("Power", "GetAmdPowerLimits", [], function(ok2, l) {
-                if (!ok2 || !l || l.spl_w == null || l.sppt_w == null || l.fppt_w == null) return
+                loaded = true
+                if (!ok2 || !l || l.spl_w == null || l.sppt_w == null || l.fppt_w == null) {
+                    // Only when the live limits really cannot be read, so the text never flickers.
+                    pl1Sub = pl2Sub = app.t(custom ? "amd_pl_custom" : "amd_pl_firmware")
+                    return
+                }
                 const src = app.t(custom ? "amd_pl_custom" : "amd_pl_live")
                 pl1Sub = src + ": STAPM " + Math.round(l.spl_w) + " W · PPT slow " + Math.round(l.sppt_w) + " W"
                 pl2Sub = src + ": PPT fast " + Math.round(l.fppt_w) + " W"
@@ -111,6 +114,8 @@ ColumnLayout {
     property int amdPl1: -1
     property int amdPl2: -1
     Component.onCompleted: load()
+    // AMD limits change with the power profile: read them again on each visit.
+    onVisibleChanged: if (visible && loaded && isAmd) loadLimits()
 
     function apply() {
         const core = Math.round(coreRow.value), cache = Math.round(cacheRow.value)

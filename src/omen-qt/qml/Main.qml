@@ -67,7 +67,7 @@ Kirigami.ApplicationWindow {
         interval: 3500
         running: backend.screenshotPath() !== ""
         onTriggered: {
-            console.warn("OMEN page height", pageLoader.item ? pageLoader.item.implicitHeight : -1)
+            console.warn("OMEN page height", root.currentPageItem ? root.currentPageItem.implicitHeight : -1)
             mainPage.grabToImage(function(r) {
             r.saveToFile(backend.screenshotPath())
             Qt.quit()
@@ -79,6 +79,10 @@ Kirigami.ApplicationWindow {
     function asset(name) { return backend.assetUrl(name) }
     function symbolic(name, color) { return backend.symbolicUrl(name, color.toString()) }
     function openLegacy() { backend.openLegacy() }
+    function nvidiaDriver() { return backend.nvidiaDriver() }
+    function reboot() { backend.reboot() }
+    // Every daemon signal, for pages that listen to their own (e.g. GpuModeChanged).
+    signal daemonSignalReceived(string member, var args)
 
 
     // Same drive naming as the GTK window: "NVMe 1" / "NVMe 2" when several share a kind.
@@ -136,7 +140,7 @@ Kirigami.ApplicationWindow {
     }
 
     function refreshAll() {
-        callJson("SysMon", "GetHardwareSpecs", [], function(ok, v) { if (ok && v) root.specs = v })
+        callJson("SysMon", "GetHardwareSpecs", [], function(ok, v) { if (ok && v) root.specs = v; root.firstDataIn = true })
         call("Power", "GetPowerProfile", [], function(ok, r) {
             if (!ok) return
             // The daemon answers with its JSON state; the active profile is in "active".
@@ -160,6 +164,7 @@ Kirigami.ApplicationWindow {
         }
         function onDaemonSignal(iface, member, args) {
             const a = JSON.parse(args)
+            root.daemonSignalReceived(member, a)
             if (member === "TelemetryUpdated") {
                 try { root.ingestStats(JSON.parse(a[0])) } catch (e) {}
             } else if (member === "FanModeChanged") {
@@ -211,22 +216,51 @@ Kirigami.ApplicationWindow {
 
             Kirigami.Separator { Layout.fillHeight: true }
 
-            QQC2.ScrollView {
-                id: scroll
+            // Every section is built once at startup and stays alive, each in its own scroll
+            // area; switching only shows another one, so cards never re-lay out in view.
+            StackLayout {
+                id: pageStackLayout
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                contentWidth: availableWidth
-                QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                currentIndex: Math.max(0, root.pageKeys.indexOf(root.currentPage))
+                opacity: root.firstDataIn ? 1 : 0
+                Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
 
-                Loader {
-                    id: pageLoader
-                    width: scroll.availableWidth
-                    sourceComponent: root.currentPage === "performance" ? performancePage
-                                   : root.currentPage === "monitoring" ? monitorPage
-                                   : root.currentPage === "undervolt" ? undervoltPage : placeholderPage
+                Repeater {
+                    model: root.pageKeys
+                    QQC2.ScrollView {
+                        id: scroll
+                        required property string modelData
+                        contentWidth: availableWidth
+                        QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                        Loader {
+                            width: scroll.availableWidth
+                            sourceComponent: root.pageComponent(scroll.modelData)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    // Content stays hidden until the hardware specs are in (or the daemon is missing), so the
+    // window never shows half-filled cards settling into place at startup.
+    property bool firstDataIn: false
+    Timer { interval: 1500; running: !root.firstDataIn; onTriggered: root.firstDataIn = true }
+    readonly property var pageKeys: ["performance", "undervolt", "mux", "monitoring", "rgb", "appprof", "updater", "settings"]
+    function pageComponent(key) {
+        switch (key) {
+        case "performance": return performancePage
+        case "monitoring": return monitorPage
+        case "undervolt": return undervoltPage
+        case "mux": return muxPage
+        default: return placeholderPage
+        }
+    }
+    // The page on screen, for the screenshot helper.
+    readonly property Item currentPageItem: {
+        const sv = pageStackLayout.children[pageStackLayout.currentIndex]
+        return sv && sv.contentChildren && sv.contentChildren.length ? sv.contentChildren[0].item : null
     }
 
     Component {
@@ -240,6 +274,10 @@ Kirigami.ApplicationWindow {
     Component {
         id: undervoltPage
         UndervoltPage { app: root }
+    }
+    Component {
+        id: muxPage
+        MuxPage { app: root }
     }
     Component {
         id: placeholderPage
