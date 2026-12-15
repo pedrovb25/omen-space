@@ -9,7 +9,8 @@ Rectangle {
     id: sidebar
     required property var app
 
-    Kirigami.Theme.colorSet: Kirigami.Theme.Window
+    // Same colour as the title bar.
+    Kirigami.Theme.colorSet: Kirigami.Theme.Header
     Kirigami.Theme.inherit: false
     color: Kirigami.Theme.backgroundColor
     implicitWidth: app.sidebarCollapsed ? Kirigami.Units.gridUnit * 3.5 : Kirigami.Units.gridUnit * 13.5

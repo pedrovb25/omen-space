@@ -279,6 +279,12 @@ Kirigami.ApplicationWindow {
         id: mainPage
         padding: 0
         globalToolBarStyle: Kirigami.ApplicationHeaderStyle.None
+        // Same colour KDE paints the title bar with (Header colour set).
+        background: Rectangle {
+            Kirigami.Theme.colorSet: Kirigami.Theme.Header
+            Kirigami.Theme.inherit: false
+            color: Kirigami.Theme.backgroundColor
+        }
 
         RowLayout {
             anchors.fill: parent
