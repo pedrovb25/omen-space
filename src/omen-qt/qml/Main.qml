@@ -137,7 +137,11 @@ Kirigami.ApplicationWindow {
 
     function refreshAll() {
         callJson("SysMon", "GetHardwareSpecs", [], function(ok, v) { if (ok && v) root.specs = v })
-        call("Power", "GetPowerProfile", [], function(ok, r) { if (ok) root.powerProfile = r[0] })
+        call("Power", "GetPowerProfile", [], function(ok, r) {
+            if (!ok) return
+            // The daemon answers with its JSON state; the active profile is in "active".
+            try { root.powerProfile = JSON.parse(r[0]).active || "balanced" } catch (e) { root.powerProfile = r[0] }
+        })
         call("Fan", "GetFanMode", [], function(ok, r) { if (ok) root.fanMode = r[0] })
         callJson("Platform", "GetState", [], function(ok, v) {
             if (ok && v) {
@@ -218,7 +222,8 @@ Kirigami.ApplicationWindow {
                     id: pageLoader
                     width: scroll.availableWidth
                     sourceComponent: root.currentPage === "performance" ? performancePage
-                                   : root.currentPage === "monitoring" ? monitorPage : placeholderPage
+                                   : root.currentPage === "monitoring" ? monitorPage
+                                   : root.currentPage === "undervolt" ? undervoltPage : placeholderPage
                 }
             }
         }
@@ -231,6 +236,10 @@ Kirigami.ApplicationWindow {
     Component {
         id: monitorPage
         MonitorPage { app: root }
+    }
+    Component {
+        id: undervoltPage
+        UndervoltPage { app: root }
     }
     Component {
         id: placeholderPage
