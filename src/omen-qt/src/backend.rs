@@ -92,6 +92,16 @@ pub mod qobject {
         #[qsignal]
         fn reply(self: Pin<&mut Backend>, id: i32, ok: bool, json: QString);
 
+        /// The tray asked the window to close (org.gtk.Actions "close-window").
+        #[qsignal]
+        #[cxx_name = "closeRequested"]
+        fn close_requested(self: Pin<&mut Backend>);
+
+        /// Another launch asked this window to come to the front.
+        #[qsignal]
+        #[cxx_name = "raiseRequested"]
+        fn raise_requested(self: Pin<&mut Backend>);
+
         /// Result of `runCommand`.
         #[qsignal]
         #[cxx_name = "commandFinished"]
@@ -174,6 +184,7 @@ impl cxx_qt::Initialize for qobject::Backend {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         self.as_mut().rust_mut().tx = Some(tx);
         dbus::spawn_worker(self.qt_thread(), rx);
+        crate::session::set_qt(self.qt_thread());
     }
 }
 

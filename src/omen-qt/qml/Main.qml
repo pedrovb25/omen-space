@@ -185,6 +185,12 @@ Kirigami.ApplicationWindow {
 
     Connections {
         target: backend
+        function onCloseRequested() { root.close() }
+        function onRaiseRequested() {
+            root.show()
+            root.raise()
+            root.requestActivate()
+        }
         function onCommandFinished(id, code, out, err) {
             const cb = root._cmdPending[id]
             delete root._cmdPending[id]
@@ -208,14 +214,50 @@ Kirigami.ApplicationWindow {
             }
         }
         function onPowerProfileChanged(profile) { root.powerProfile = profile }
-        function onDaemonOnlineChanged() { if (backend.daemonOnline) root.refreshAll() }
+        function onDaemonOnlineChanged() {
+            if (backend.daemonOnline) { offlineDialog.close(); root.refreshAll() }
+            else root.daemonOffline()
+        }
     }
 
     // Live stats only while the window is on screen.
     onVisibilityChanged: function(v) { backend.setTelemetryWanted(v !== Window.Hidden && v !== Window.Minimized) }
     Component.onCompleted: {
+        // Startup profile from Ajustes (0 = keep the last one), as the GTK window does.
+        const sp = userSettings().startup_profile
+        if (sp >= 1 && sp <= 3 && backend.screenshotPath() === "")
+            call("Power", "SetPowerProfile", [["s", ["Quiet", "Default", "Performance"][sp - 1]]], function() { refreshAll() })
         refreshAll()
         backend.setTelemetryWanted(true)
+    }
+
+    // "Daemon offline" prompt: one for the whole window, closed by itself when the daemon is back.
+    function daemonOffline() {
+        if (!backend.daemonOnline && backend.screenshotPath() === "" && !offlineDialog.visible) offlineDialog.open()
+    }
+    // The bus watcher only reports changes, so check once shortly after start.
+    Timer { interval: 2500; running: true; onTriggered: root.daemonOffline() }
+    Kirigami.PromptDialog {
+        id: offlineDialog
+        title: root.t("daemon_offline_title")
+        subtitle: root.t("daemon_offline_msg")
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action {
+                text: root.t("btn_cancel")
+                onTriggered: offlineDialog.close()
+            },
+            Kirigami.Action {
+                text: root.t("btn_restart")
+                icon.name: "view-refresh-symbolic"
+                onTriggered: {
+                    offlineDialog.close()
+                    root.runCommand("pkexec", ["systemctl", "restart", "omen-space-daemon"], function(code) {
+                        if (code === -127) root.runCommand("systemctl", ["restart", "omen-space-daemon"], function() {})
+                    })
+                }
+            }
+        ]
     }
 
     // ── Layout: sidebar + pages ────────────────────────────────────────
