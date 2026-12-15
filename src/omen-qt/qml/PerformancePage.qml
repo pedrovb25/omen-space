@@ -15,8 +15,53 @@ ColumnLayout {
         app.call("Power", "SetPowerProfile", [["s", p]])
     }
     function setFan(m) {
+        activePreset = ""
         app.fanMode = m
         app.call("Fan", "SetFanMode", [["s", m]])
+    }
+
+    // Custom curve and saved presets (~/.config/omenspace/fan_presets.json, shared with GTK).
+    property bool curveOpen: false
+    property string activePreset: ""
+    property var presets: []
+    function loadPresets() {
+        const text = app.readConfigFile("fan_presets.json")
+        if (text === "") {
+            presets = [{ name: "Quiet", points: [[40, 0], [55, 15], [70, 35], [85, 60], [100, 100]] }]
+            return
+        }
+        try { const p = JSON.parse(text); presets = Array.isArray(p) ? p : [] } catch (e) { presets = [] }
+    }
+    function savePresets(list) {
+        presets = list
+        app.writeConfigFile("fan_presets.json", JSON.stringify(list, null, 2))
+    }
+    function sendCurve(points) {
+        app.call("Fan", "SaveCustomCurve", [["s", JSON.stringify(points.map(p => [p[0], Math.round(p[1] * 10) / 10]))]])
+    }
+    function choosePreset(p) {
+        curve.cpuPoints = p.points
+        sendCurve(p.points)
+        app.fanMode = "custom"
+        app.call("Fan", "SetFanMode", [["s", "custom"]])
+        activePreset = p.name
+    }
+    // Test helper: a screenshot path containing "curve" shows the curve card (no daemon call).
+    Timer {
+        interval: 2500
+        running: page.app.screenshotPath().indexOf("curve") >= 0
+        onTriggered: { page.app.fanMode = "custom"; page.curveOpen = true }
+    }
+    Component.onCompleted: {
+        loadPresets()
+        // Show the daemon's saved curve.
+        app.callJson("Fan", "GetFanInfo", [], function(ok, info) {
+            if (!ok || !info || !info.custom_curve) return
+            try {
+                const pts = JSON.parse(info.custom_curve)
+                if (Array.isArray(pts) && pts.length) curve.cpuPoints = pts
+            } catch (e) {}
+        })
     }
     readonly property string power: {
         const p = app.powerProfile.toLowerCase()
@@ -141,9 +186,12 @@ ColumnLayout {
                 }
             }
         }
-        RowLayout {
-            spacing: Kirigami.Units.largeSpacing
+        GridLayout {
+            columns: 4
+            columnSpacing: Kirigami.Units.largeSpacing
+            rowSpacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
+            uniformCellWidths: true
             ModeCard {
                 compact: true
                 iconSource: page.app.asset("eco.svg")
@@ -172,10 +220,55 @@ ColumnLayout {
                 compact: true
                 iconSource: page.app.asset("custom.svg")
                 title: page.app.t("fan_custom"); subtitle: page.app.t("fan_custom_sub")
-                selected: page.fan === "custom"
-                onClicked: page.setFan("custom")
+                selected: page.fan === "custom" && page.activePreset === ""
+                onClicked: { if (page.fan !== "custom" || page.activePreset !== "") page.setFan("custom"); page.curveOpen = true }
                 QQC2.ToolTip.text: page.app.t("fan_custom_tooltip"); QQC2.ToolTip.visible: hovered; QQC2.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
+            Repeater {
+                model: page.presets
+                ModeCard {
+                    id: presetCard
+                    required property var modelData
+                    compact: true
+                    iconSource: page.app.asset("custom.svg")
+                    title: modelData.name
+                    subtitle: page.app.t("preset_sub")
+                    selected: page.fan === "custom" && page.activePreset === modelData.name
+                    onClicked: page.choosePreset(modelData)
+                    Row {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Kirigami.Units.smallSpacing
+                        opacity: presetCard.hovered ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+                        QQC2.ToolButton {
+                            icon.name: "document-edit-symbolic"
+                            onClicked: presetEditor.edit(presetCard.modelData)
+                        }
+                        QQC2.ToolButton {
+                            icon.name: "user-trash-symbolic"
+                            icon.color: Kirigami.Theme.negativeTextColor
+                            onClicked: page.savePresets(page.presets.filter(x => x.name !== presetCard.modelData.name))
+                        }
+                    }
+                }
+            }
+        }
+
+        FanCurveCard {
+            id: curve
+            app: page.app
+            Layout.fillWidth: true
+            visible: page.curveOpen && page.fan === "custom" && page.activePreset === ""
+            onApplied: page.curveOpen = false
+            onPresetSaved: (name, points) => {
+                const list = page.presets.filter(x => x.name !== name)
+                const at = page.presets.findIndex(x => x.name === name)
+                const entry = { name: name, points: points }
+                if (at >= 0) { const l = page.presets.slice(); l[at] = entry; page.savePresets(l) }
+                else page.savePresets(list.concat([entry]))
+            }
+            onPresetDeleted: name => page.savePresets(page.presets.filter(x => x.name !== name))
         }
 
         LiveRow {
@@ -185,4 +278,44 @@ ColumnLayout {
         }
     }
     Item { implicitHeight: Kirigami.Units.gridUnit }
+
+    // Preset curve editor (pencil on a preset card).
+    Kirigami.Dialog {
+        id: presetEditor
+        title: page.app.t("custom_curve_title")
+        padding: Kirigami.Units.gridUnit
+        property string name
+        function edit(p) { name = p.name; editCanvas.points = p.points; open() }
+        customFooterActions: [
+            Kirigami.Action {
+                text: page.app.t("delete")
+                icon.name: "user-trash-symbolic"
+                onTriggered: { page.savePresets(page.presets.filter(x => x.name !== presetEditor.name)); presetEditor.close() }
+            },
+            Kirigami.Action {
+                text: page.app.t("save")
+                icon.name: "document-save-symbolic"
+                onTriggered: {
+                    const l = page.presets.map(x => x.name === presetEditor.name ? { name: x.name, points: editCanvas.points } : x)
+                    page.savePresets(l)
+                    if (page.activePreset === presetEditor.name && page.fan === "custom") {
+                        curve.cpuPoints = editCanvas.points
+                        page.sendCurve(editCanvas.points)
+                    }
+                    presetEditor.close()
+                }
+            }
+        ]
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            QQC2.Label { text: page.app.t("editing_preset").replace("{}", presetEditor.name); font.weight: Font.DemiBold }
+            QQC2.Label { text: page.app.t("custom_curve_hint"); color: Kirigami.Theme.disabledTextColor; wrapMode: Text.WordWrap; Layout.maximumWidth: 360 }
+            FanCurveCanvas {
+                id: editCanvas
+                Layout.alignment: Qt.AlignHCenter
+                Layout.preferredWidth: 320
+                Layout.preferredHeight: 320
+            }
+        }
+    }
 }

@@ -4,6 +4,8 @@ fn main() {
     CxxQtBuilder::new_qml_module(
         QmlModule::new("org.hp.omenspace").qml_files([
             "qml/Main.qml",
+            "qml/FanCurveCanvas.qml",
+            "qml/FanCurveCard.qml",
             "qml/ActionRow.qml",
             "qml/SwitchRow.qml",
             "qml/ComboRow.qml",

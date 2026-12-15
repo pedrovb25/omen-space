@@ -91,6 +91,9 @@ Kirigami.ApplicationWindow {
     function setSettingsKey(key, value) { backend.setSettingsKey(key, JSON.stringify(value)); userSettingsChanged() }
     function desktopApps() { try { return JSON.parse(backend.desktopApps()) } catch (e) { return [] } }
     function pathExists(p) { return backend.pathExists(p) }
+    function screenshotPath() { return backend.screenshotPath() }
+    function readConfigFile(n) { return backend.readConfigFile(n) }
+    function writeConfigFile(n, text) { backend.writeConfigFile(n, text) }
     function appVersion() { return backend.appVersion() }
     property var _cmdPending: ({})
     property int _cmdNext: 1

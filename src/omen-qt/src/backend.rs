@@ -103,6 +103,15 @@ pub mod qobject {
         fn set_settings_key(self: &Backend, key: &QString, value_json: &QString);
 
         /// Installed desktop applications as a JSON list of {name, bin, icon}, sorted by name.
+        /// Text of ~/.config/omenspace/<name> ("" if missing); name is a bare file name.
+        #[qinvokable]
+        #[cxx_name = "readConfigFile"]
+        fn read_config_file(self: &Backend, name: &QString) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "writeConfigFile"]
+        fn write_config_file(self: &Backend, name: &QString, text: &QString);
+
         #[qinvokable]
         #[cxx_name = "desktopApps"]
         fn desktop_apps(self: &Backend) -> QString;
@@ -260,6 +269,22 @@ impl qobject::Backend {
         json[key.to_string()] = value;
         if let Ok(text) = serde_json::to_string_pretty(&json) {
             let _ = std::fs::write(&path, text);
+        }
+    }
+
+    pub fn read_config_file(&self, name: &QString) -> QString {
+        config_file(&name.to_string())
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .map(|t| QString::from(&t))
+            .unwrap_or_default()
+    }
+
+    pub fn write_config_file(&self, name: &QString, text: &QString) {
+        if let Some(p) = config_file(&name.to_string()) {
+            if let Some(dir) = p.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(p, text.to_string());
         }
     }
 
@@ -431,4 +456,13 @@ fn scan_desktop_apps() -> Vec<serde_json::Value> {
     }
     apps.sort_by_key(|a| a["name"].as_str().unwrap_or("").to_lowercase());
     apps
+}
+
+/// ~/.config/omenspace/<name>, only for plain file names (no paths).
+fn config_file(name: &str) -> Option<std::path::PathBuf> {
+    if name.is_empty() || name.contains('/') || name.starts_with('.') {
+        return None;
+    }
+    let home = std::env::var("HOME").ok()?;
+    Some(std::path::PathBuf::from(home).join(".config/omenspace").join(name))
 }
