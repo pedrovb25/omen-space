@@ -3,7 +3,7 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// "Selector de gráficos": GPU MUX mode cards, the restart notice and GPU / display details,
+// "MUX Switch": GPU MUX mode cards (2.9.0 style: centred icon, title, details on hover), the restart notice and GPU / display details,
 // laid out like the GTK page. Follows the daemon's GpuModeChanged signal.
 ColumnLayout {
     id: page
@@ -84,29 +84,29 @@ ColumnLayout {
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
             uniformCellSizes: true
-            MuxCard {
+            ModeCard {
                 Layout.fillHeight: true
                 iconSource: page.app.asset("balanced.svg")
-                title: page.app.t("hybrid_title"); subtitle: page.app.t("hybrid_mode")
-                description: page.app.t("hybrid_desc")
+                title: page.app.t("hybrid_title")
+                subtitle: page.app.t("hybrid_mode") + " · " + page.app.t("hybrid_desc")
                 selected: page.selected !== "discrete" && page.selected !== "advanced"
                 onClicked: page.choose("hybrid")
             }
-            MuxCard {
+            ModeCard {
                 Layout.fillHeight: true
                 iconSource: page.app.asset("performance.svg")
-                title: page.app.t("discrete_title"); subtitle: page.app.t("discrete_mode")
-                description: page.app.t("discrete_desc")
+                title: page.app.t("discrete_title")
+                subtitle: page.app.t("discrete_mode") + " · " + page.app.t("discrete_desc")
                 selected: page.selected === "discrete"
                 onClicked: page.choose("discrete")
             }
-            MuxCard {
+            ModeCard {
                 // Hidden when the firmware rejects it, as in the GTK page.
                 visible: page.supported.includes("advanced")
                 Layout.fillHeight: true
                 iconSource: page.app.symbolic("omen-gpu-symbolic.svg", Kirigami.Theme.textColor)
-                title: page.app.t("advanced_title"); subtitle: page.app.t("advanced_mode")
-                description: page.app.t("advanced_desc")
+                title: page.app.t("advanced_title")
+                subtitle: page.app.t("advanced_mode") + " · " + page.app.t("advanced_desc")
                 selected: page.selected === "advanced"
                 onClicked: page.choose("advanced")
             }

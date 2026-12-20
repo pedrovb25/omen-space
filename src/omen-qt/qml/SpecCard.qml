@@ -3,10 +3,11 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// Device card: laptop picture, model, specs and, on the right, the charge limit.
+// Device card: laptop picture, model, specs and, optionally, the charge limit on the right.
 Card {
     id: card
     required property var app
+    property bool showLimit: true
     readonly property var s: app.specs || {}
 
     function rows() {
@@ -72,7 +73,7 @@ Card {
         }
 
         BatteryLimitBox {
-            visible: card.app.chargeLimitSupported
+            visible: card.showLimit && card.app.chargeLimitSupported
             app: card.app
             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
         }

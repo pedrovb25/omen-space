@@ -8,6 +8,7 @@ ColumnLayout {
     id: row
     property string title
     property string subtitle
+    property string iconName       // optional leading icon (2.9.0 rows)
     property alias checked: sw.checked
     property bool showSeparator: true
     signal toggled(bool on)
@@ -19,6 +20,16 @@ ColumnLayout {
         Layout.topMargin: Kirigami.Units.largeSpacing
         Layout.bottomMargin: Kirigami.Units.largeSpacing
         spacing: Kirigami.Units.gridUnit
+        Kirigami.Icon {
+            visible: row.iconName !== ""
+            source: row.iconName
+            isMask: true                 // one colour, like the 2.9.0 rows
+            color: Kirigami.Theme.textColor
+            opacity: row.enabled ? 0.85 : 0.4
+            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+            Layout.preferredHeight: Layout.preferredWidth
+            Layout.rightMargin: -Kirigami.Units.smallSpacing
+        }
         ColumnLayout {
             spacing: 2
             Layout.fillWidth: true

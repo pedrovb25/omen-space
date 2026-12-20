@@ -25,7 +25,9 @@ ColumnLayout {
     property bool lightbarHw: false
     // Ajustes > "Lightbar UI"; ignored without a lightbar so the reason stays visible.
     property bool lightbarPref: true
-    readonly property bool lightbarShown: !lightbarHw || lightbarPref
+    // 2.9.0 dropped the "show lightbar" setting: the groups are always there, greyed out
+    // without lightbar hardware.
+    readonly property bool lightbarShown: true
 
     readonly property var effects: zones === 1
         ? [["static", "effect_static"], ["breathing", "effect_breathing"], ["cycle", "effect_cycle"]]

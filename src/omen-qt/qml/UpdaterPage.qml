@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 ColumnLayout {
     id: page
     required property var app
+    // Shown as the "Actualizaciones" tab of Ajustes: no status header or outer margins.
+    property bool embedded: false
     spacing: Kirigami.Units.largeSpacing
 
     readonly property string releasesUrl: "https://github.com/omenspace/omen-space/releases"
@@ -29,16 +31,24 @@ ColumnLayout {
         })
     }
 
-    Item { implicitHeight: Kirigami.Units.largeSpacing }
+    Item { implicitHeight: Kirigami.Units.largeSpacing; visible: !page.embedded }
 
     ColumnLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: Kirigami.Units.gridUnit
-        Layout.rightMargin: Kirigami.Units.gridUnit
+        Layout.leftMargin: page.embedded ? 0 : Kirigami.Units.gridUnit
+        Layout.rightMargin: page.embedded ? 0 : Kirigami.Units.gridUnit
         spacing: Kirigami.Units.gridUnit
 
+        QQC2.Label {
+            visible: page.embedded
+            text: page.app.t("updates_tab_desc")
+            color: Kirigami.Theme.disabledTextColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
         // Status-page style header, as the GTK page has.
         ColumnLayout {
+            visible: !page.embedded
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.gridUnit
             spacing: Kirigami.Units.largeSpacing
@@ -125,7 +135,7 @@ ColumnLayout {
             }
         }
     }
-    Item { implicitHeight: Kirigami.Units.gridUnit }
+    Item { implicitHeight: Kirigami.Units.gridUnit; visible: !page.embedded }
 
     Kirigami.PromptDialog {
         id: fwDialog

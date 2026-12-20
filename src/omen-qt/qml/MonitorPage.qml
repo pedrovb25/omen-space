@@ -79,6 +79,13 @@ ColumnLayout {
             Layout.bottomMargin: Kirigami.Units.smallSpacing
         }
 
+        // The laptop and its parts (was on Rendimiento before the 2.9.0 layout).
+        SpecCard {
+            app: page.app
+            showLimit: false
+            Layout.fillWidth: true
+        }
+
         RowLayout {
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true

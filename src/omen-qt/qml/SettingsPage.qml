@@ -3,27 +3,22 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// "Ajustes": hardware, appearance and language, daemon, performance behaviour, fan cleaning,
-// diagnostics and about, in the same order as the GTK page. Values live in
-// ~/.config/omenspace/settings.json (shared with the GTK window) or in the daemon.
+// "Ajustes", laid out like the 2.9.0 window: General | Actualizaciones | Diagnóstico tabs.
+// General: appearance and language, behaviour, hardware, maintenance, daemon and about.
+// The charge limit moved to the Batería page. Values live in ~/.config/omenspace/settings.json
+// (shared with the GTK window) or in the daemon.
 ColumnLayout {
     id: page
     required property var app
     spacing: Kirigami.Units.largeSpacing
 
-    readonly property var limits: [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
-    function limitIndex(l) {
-        const v = l >= 100 ? 80 : l
-        for (let i = 0; i < limits.length; i++) if (limits[i] >= v) return i
-        return limits.length - 1
-    }
+    property int themeIndex: 0
     function plain(s) { return s.replace(/&amp;/g, "&") }
 
     Component.onCompleted: {
         const st = app.userSettings()
         zoneRow.currentIndex = st.zone_override || 0
-        lightbarRow.checked = st.lightbar_enabled !== undefined ? st.lightbar_enabled : true
-        appearanceRow.currentIndex = st.appearance_mode || 0
+        themeIndex = st.appearance_mode || 0
         scaleSpin.value = Math.round((st.ui_scale || 1.0) * 100)
         langRow.currentIndex = app.language()
         autostartRow.checked = st.autostart !== undefined ? st.autostart : true
@@ -39,42 +34,62 @@ ColumnLayout {
 
     Item { implicitHeight: Kirigami.Units.largeSpacing }
 
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.gridUnit
+        Layout.rightMargin: Kirigami.Units.gridUnit
+        spacing: Kirigami.Units.gridUnit
+        PageHeader { title: page.app.t("title_settings"); description: page.app.t("settings_desc") }
+        SegmentedTabs {
+            model: [page.app.t("tab_general"), page.app.t("tab_updates"), page.app.t("tab_diagnostics")]
+            currentIndex: page.app.settingsTab
+            onActivated: index => page.app.settingsTab = index
+            Layout.alignment: Qt.AlignTop
+        }
+    }
+
+    // ── General ──────────────────────────────────────────────────────────
     ColumnLayout {
+        visible: page.app.settingsTab === 0
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.gridUnit
         Layout.rightMargin: Kirigami.Units.gridUnit
         spacing: Kirigami.Units.gridUnit
 
-        PageHeader { title: page.app.t("title_settings"); description: page.app.t("settings_desc") }
-
-        SettingsGroup {
-            title: page.app.t("hw_config_group")
-            ComboRow {
-                id: zoneRow
-                showSeparator: false
-                title: page.app.t("zone_override")
-                subtitle: page.app.t("zone_override_sub")
-                model: [page.app.t("auto_detect_recommended"), page.app.t("zone_4zone"), page.app.t("zone_single"),
-                        page.app.t("zone_perkey"), page.app.t("zone_desktop")]
-                onActivated: index => page.app.setSettingsKey("zone_override", index)
-            }
-            SwitchRow {
-                id: lightbarRow
-                title: page.app.t("lightbar_wmi_toggle")
-                subtitle: page.app.t("lightbar_wmi_toggle_sub")
-                onToggled: on => page.app.setSettingsKey("lightbar_enabled", on)
-            }
-        }
-
         SettingsGroup {
             title: page.app.t("appearance_and_lang")
-            ComboRow {
-                id: appearanceRow
-                showSeparator: false
-                title: page.app.t("appearance_mode")
-                subtitle: page.app.t("appearance_mode_sub")
-                model: [page.app.t("theme_auto"), page.app.t("theme_light"), page.app.t("theme_dark")]
-                onActivated: index => page.app.setSettingsKey("appearance_mode", index)
+            // Theme as a pill switcher (saved only: the Qt window follows the KDE colours).
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                Layout.bottomMargin: Kirigami.Units.largeSpacing
+                spacing: Kirigami.Units.gridUnit
+                Kirigami.Icon {
+                    source: "weather-clear-night-symbolic"
+                    isMask: true
+                    color: Kirigami.Theme.textColor
+                    opacity: 0.85
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                    Layout.preferredHeight: Layout.preferredWidth
+                    Layout.rightMargin: -Kirigami.Units.smallSpacing
+                }
+                ColumnLayout {
+                    spacing: 2
+                    Layout.fillWidth: true
+                    QQC2.Label { text: page.app.t("appearance_mode"); font.weight: Font.Medium; Layout.fillWidth: true; wrapMode: Text.WordWrap }
+                    QQC2.Label {
+                        text: page.app.t("appearance_mode_sub")
+                        color: Kirigami.Theme.disabledTextColor
+                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
+                        wrapMode: Text.WordWrap
+                        Layout.fillWidth: true
+                    }
+                }
+                SegmentedTabs {
+                    model: [page.app.t("theme_auto"), page.app.t("theme_light"), page.app.t("theme_dark")]
+                    currentIndex: page.themeIndex
+                    onActivated: index => { page.themeIndex = index; page.app.setSettingsKey("appearance_mode", index) }
+                }
             }
             ColumnLayout {
                 spacing: 0
@@ -85,6 +100,15 @@ ColumnLayout {
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     Layout.bottomMargin: Kirigami.Units.largeSpacing
                     spacing: Kirigami.Units.gridUnit
+                    Kirigami.Icon {
+                        source: "zoom-in-symbolic"
+                        isMask: true
+                        color: Kirigami.Theme.textColor
+                        opacity: 0.85
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: Layout.preferredWidth
+                        Layout.rightMargin: -Kirigami.Units.smallSpacing
+                    }
                     ColumnLayout {
                         spacing: 2
                         Layout.fillWidth: true
@@ -109,6 +133,7 @@ ColumnLayout {
             }
             ComboRow {
                 id: langRow
+                iconName: "preferences-desktop-locale-symbolic"
                 title: page.app.t("language_row_title")
                 subtitle: page.app.t("language_row_sub")
                 model: page.app.languageNames()
@@ -117,67 +142,33 @@ ColumnLayout {
         }
 
         SettingsGroup {
-            title: page.app.t("daemon_group")
-            ValueRow {
-                showSeparator: false
-                title: page.app.t("daemon_status")
-                subtitle: page.app.t("daemon_status_sub")
-                value: page.app.daemonOnline ? page.app.t("connected") : page.app.t("disconnected")
-                badgeColor: page.app.daemonOnline ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor
-            }
+            title: page.app.t("perf_behavior")
             SwitchRow {
                 id: autostartRow
+                showSeparator: false
+                iconName: "media-playback-start-symbolic"
                 title: page.app.t("autostart")
                 subtitle: page.app.t("autostart_sub")
                 onToggled: on => page.app.setSettingsKey("autostart", on)
             }
-        }
-
-        SettingsGroup {
-            title: page.app.t("perf_behavior")
             ComboRow {
                 id: startupRow
-                showSeparator: false
+                iconName: "speedometer"
                 title: page.app.t("startup_profile")
                 subtitle: page.app.t("startup_profile_sub")
                 model: [page.app.t("last_used"), page.app.t("mode_eco"), page.app.t("mode_balanced"), page.app.t("mode_performance")]
                 onActivated: index => page.app.setSettingsKey("startup_profile", index)
             }
             SwitchRow {
-                id: batteryRow
-                title: page.app.t("battery_care")
-                subtitle: !page.app.chargeLimitSupported ? page.app.t("battery_care_unsupported")
-                          : page.app.specs.battery_spec ? page.app.t("battery_care_sub") + " (" + page.app.specs.battery_spec + ")"
-                          : page.app.t("battery_care_sub")
-                enabled: page.app.chargeLimitSupported
-                checked: page.app.chargeLimitSupported && page.app.chargeLimit < 100
-                onToggled: on => {
-                    page.app.setSettingsKey("battery_care", on)
-                    const l = on ? page.limits[limitRow.currentIndex] : 100
-                    page.app.chargeLimit = l
-                    if (l >= 100) page.app.fullChargeOnce = false
-                    page.app.call("Platform", "SetBatteryCare", [["u", l]])
-                }
-            }
-            ComboRow {
-                id: limitRow
-                visible: page.app.chargeLimitSupported && page.app.chargeLimit < 100
-                title: page.app.t("battery_limit_title")
-                model: page.limits.map(l => l + " %")
-                currentIndex: page.limitIndex(page.app.chargeLimit)
-                onActivated: index => {
-                    page.app.chargeLimit = page.limits[index]
-                    page.app.call("Platform", "SetBatteryCare", [["u", page.limits[index]]])
-                }
-            }
-            SwitchRow {
                 id: thermalAlertsRow
+                iconName: "notifications-symbolic"
                 title: page.app.t("thermal_alerts")
                 subtitle: page.app.t("thermal_alerts_sub")
                 onToggled: on => page.app.setSettingsKey("thermal_alerts", on)
             }
             SwitchRow {
                 id: thermalProtRow
+                iconName: "temperature-warm-symbolic"
                 title: page.app.t("thermal_prot_title")
                 subtitle: page.app.t("thermal_prot_sub")
                 onToggled: on => {
@@ -188,16 +179,82 @@ ColumnLayout {
         }
 
         SettingsGroup {
-            title: page.app.t("fan_control_group")
+            title: page.app.t("hw_config_group")
+            ComboRow {
+                id: zoneRow
+                showSeparator: false
+                iconName: "input-keyboard-virtual-symbolic"
+                title: page.app.t("zone_override")
+                subtitle: page.app.t("zone_override_sub")
+                model: [page.app.t("auto_detect_recommended"), page.app.t("zone_4zone"), page.app.t("zone_single"),
+                        page.app.t("zone_perkey"), page.app.t("zone_desktop")]
+                onActivated: index => page.app.setSettingsKey("zone_override", index)
+            }
+        }
+
+        SettingsGroup {
+            title: page.app.t("maintenance_group")
             ActionRow {
                 showSeparator: false
+                iconName: "weather-storm-symbolic"
                 title: page.app.t("fan_cleaning_title")
                 subtitle: page.app.t("fan_cleaning_sub")
-                Kirigami.Icon { source: "weather-storm-symbolic"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
                 onClicked: reportDialog.run(page.app.t("fan_cleaning_title"), page.app.t("fan_cleaning_msg"),
                                             "Platform", "RunFanCleaning", false, "")
             }
         }
+
+        SettingsGroup {
+            title: page.app.t("daemon_group")
+            ValueRow {
+                showSeparator: false
+                iconName: "network-connect-symbolic"
+                title: page.app.t("daemon_status")
+                subtitle: page.app.t("daemon_status_sub")
+                value: page.app.daemonOnline ? page.app.t("connected") : page.app.t("disconnected")
+                badgeColor: page.app.daemonOnline ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.neutralTextColor
+            }
+        }
+
+        SettingsGroup {
+            title: page.app.t("about_group")
+            Repeater {
+                model: [["help-about-symbolic", page.app.t("version"), "v" + page.app.appVersion()],
+                        ["computer-laptop-symbolic", page.app.t("device"), page.app.specs.product_name || "—"],
+                        ["cpu", "CPU", page.app.specs.cpu_spec || "—"],
+                        ["monitor-symbolic", "GPU", page.app.specs.gpu_spec || "—"],
+                        ["media-flash-symbolic", "RAM", page.app.specs.ram_spec || "—"],
+                        ["utilities-terminal-symbolic", page.app.t("kernel"), "Linux " + (page.app.specs.kernel_version || "")],
+                        ["network-wired-symbolic", page.app.t("daemon_socket"), "D-Bus: org.hp.omen (System Bus)"]]
+                ValueRow {
+                    required property var modelData
+                    required property int index
+                    showSeparator: index > 0
+                    iconName: modelData[0]
+                    title: modelData[1]
+                    value: modelData[2]
+                }
+            }
+        }
+    }
+
+    // ── Actualizaciones ──────────────────────────────────────────────────
+    UpdaterPage {
+        app: page.app
+        embedded: true
+        visible: page.app.settingsTab === 1
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.gridUnit
+        Layout.rightMargin: Kirigami.Units.gridUnit
+    }
+
+    // ── Diagnóstico ──────────────────────────────────────────────────────
+    ColumnLayout {
+        visible: page.app.settingsTab === 2
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.gridUnit
+        Layout.rightMargin: Kirigami.Units.gridUnit
+        spacing: Kirigami.Units.gridUnit
 
         SettingsGroup {
             title: page.plain(page.app.t("troubleshooting_group"))
@@ -205,6 +262,7 @@ ColumnLayout {
             ActionRow {
                 showSeparator: false
                 chevron: true
+                iconName: "input-keyboard-virtual-symbolic"
                 title: page.app.t("rgb_issue_title")
                 subtitle: page.app.t("rgb_issue_sub")
                 onClicked: reportDialog.run(page.app.t("gen_rgb_issue"), page.app.t("wait_hw_footprint"),
@@ -212,6 +270,7 @@ ColumnLayout {
             }
             ActionRow {
                 chevron: true
+                iconName: "document-properties-symbolic"
                 title: page.app.t("diag_report_title")
                 subtitle: page.app.t("diag_report_sub")
                 onClicked: reportDialog.run(page.app.t("diag_scan_running"), page.app.t("scan_wmi_endpoints"),
@@ -219,27 +278,11 @@ ColumnLayout {
             }
             ActionRow {
                 chevron: true
+                iconName: "tools-report-bug-symbolic"
                 title: page.plain(page.app.t("triage_title"))
                 subtitle: page.app.t("triage_sub")
                 onClicked: reportDialog.run(page.app.t("triage_running"), page.app.t("triage_running_body"),
                                             "Platform", "GenerateTriageBundle", true, "Hardware Triage Report")
-            }
-        }
-
-        SettingsGroup {
-            title: page.app.t("about_group")
-            Repeater {
-                model: [[page.app.t("version"), "v" + page.app.appVersion()],
-                        [page.app.t("device"), page.app.specs.product_name || "—"],
-                        [page.app.t("kernel"), "Linux " + (page.app.specs.kernel_version || "")],
-                        [page.app.t("daemon_socket"), "D-Bus: org.hp.omen (System Bus)"]]
-                ValueRow {
-                    required property var modelData
-                    required property int index
-                    showSeparator: index > 0
-                    title: modelData[0]
-                    value: modelData[1]
-                }
             }
         }
     }

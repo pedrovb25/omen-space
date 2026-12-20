@@ -3,8 +3,9 @@ import QtQuick.Layouts
 import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
-// First page: device card, performance modes, fan modes and live CPU/GPU/device cards,
-// laid out like the GTK window.
+// Rendimiento, laid out like the 2.9.0 window: title with the laptop model and the
+// "General | Energía avanzada" tabs; General has the performance and fan modes, presets
+// and the custom curve. The live strip sits under the page (TelemetryDock in Main).
 ColumnLayout {
     id: page
     required property var app
@@ -77,54 +78,75 @@ ColumnLayout {
 
     Item { implicitHeight: Kirigami.Units.largeSpacing }
 
-    SpecCard {
-        app: page.app
-        Layout.fillWidth: true
-        Layout.leftMargin: Kirigami.Units.gridUnit
-        Layout.rightMargin: Kirigami.Units.gridUnit
-    }
-
     ColumnLayout {
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.gridUnit
         Layout.rightMargin: Kirigami.Units.gridUnit
         spacing: Kirigami.Units.largeSpacing
 
+        // Title with the laptop model, tabs on the right (2.9.0 layout).
         RowLayout {
+            Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing
-            Kirigami.Heading {
-                text: page.app.t("title_performance")
-                level: 1
-                font.weight: Font.DemiBold
+            spacing: Kirigami.Units.gridUnit
+            ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
                 Layout.fillWidth: true
-            }
-            Rectangle {
-                implicitWidth: chip.implicitWidth + Kirigami.Units.largeSpacing * 2
-                implicitHeight: chip.implicitHeight + Kirigami.Units.smallSpacing * 2
-                radius: height / 2
-                color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
-                border.width: 1
-                border.color: Qt.alpha(Kirigami.Theme.textColor, 0.1)
-                RowLayout {
-                    id: chip
-                    anchors.centerIn: parent
-                    spacing: Kirigami.Units.smallSpacing
-                    Rectangle {
-                        width: 8; height: 8; radius: 4
-                        color: page.app.daemonOnline ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+                Kirigami.Heading {
+                    text: page.app.t("title_performance")
+                    level: 1
+                    font.weight: Font.DemiBold
+                    Layout.fillWidth: true      // lets the column take the row's spare width
+                }
+                Rectangle {
+                    visible: !!page.app.specs.product_name
+                    implicitWidth: modelChip.implicitWidth + Kirigami.Units.largeSpacing * 2
+                    implicitHeight: modelChip.implicitHeight + Kirigami.Units.smallSpacing * 2
+                    radius: Kirigami.Units.cornerRadius * 1.5
+                    color: Qt.alpha(Kirigami.Theme.textColor, 0.05)
+                    border.width: 1
+                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.12)
+                    RowLayout {
+                        id: modelChip
+                        anchors.centerIn: parent
+                        spacing: Kirigami.Units.smallSpacing
+                        Kirigami.Icon { source: "computer-laptop-symbolic"; implicitWidth: Kirigami.Units.iconSizes.small; implicitHeight: implicitWidth }
+                        QQC2.Label {
+                            text: page.app.specs.product_name || ""
+                            font.weight: Font.DemiBold
+                            font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.9
+                        }
                     }
-                    QQC2.Label { text: page.app.t("daemon_label") }
                 }
             }
+            SegmentedTabs {
+                model: [page.app.t("tab_general"), page.app.t("nav_undervolt")]
+                currentIndex: page.app.perfTab
+                onActivated: index => page.app.perfTab = index
+                Layout.alignment: Qt.AlignTop
+            }
         }
-        QQC2.Label {
-            text: page.app.t("system_profiles_desc")
-            color: Kirigami.Theme.disabledTextColor
-            wrapMode: Text.WordWrap
-            Layout.fillWidth: true
-        }
+    }
 
-        SectionHeading { upperText: page.app.t("perf_modes_cat") }
+    ColumnLayout {
+        visible: page.app.perfTab === 0
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.gridUnit
+        Layout.rightMargin: Kirigami.Units.gridUnit
+        spacing: Kirigami.Units.largeSpacing
+
+        ColumnLayout {
+            spacing: 2
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.smallSpacing
+            SectionHeading { upperText: page.app.t("perf_modes_cat") }
+            QQC2.Label {
+                text: page.app.t("system_profiles_desc")
+                color: Kirigami.Theme.disabledTextColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+        }
         RowLayout {
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
@@ -151,6 +173,11 @@ ColumnLayout {
         RowLayout {
             Layout.topMargin: Kirigami.Units.smallSpacing
             SectionHeading { upperText: page.app.t("fan_modes_cat"); Layout.fillWidth: true }
+            QQC2.Button {
+                icon.name: "list-add-symbolic"
+                text: page.app.t("new_preset")
+                onClicked: presetEditor.create()
+            }
             QQC2.ToolButton {
                 icon.name: "view-more-symbolic"
                 text: page.fan === "ec" ? "EC" : ""
@@ -271,31 +298,51 @@ ColumnLayout {
             onPresetDeleted: name => page.savePresets(page.presets.filter(x => x.name !== name))
         }
 
-        LiveRow {
-            app: page.app
-            Layout.fillWidth: true
-            Layout.topMargin: Kirigami.Units.smallSpacing
-        }
+    }
+
+    UndervoltPage {
+        app: page.app
+        embedded: true
+        visible: page.app.perfTab === 1
+        Layout.fillWidth: true
+        Layout.leftMargin: Kirigami.Units.gridUnit
+        Layout.rightMargin: Kirigami.Units.gridUnit
     }
     Item { implicitHeight: Kirigami.Units.gridUnit }
 
     // Preset curve editor (pencil on a preset card).
     Kirigami.Dialog {
         id: presetEditor
-        title: page.app.t("custom_curve_title")
+        title: presetEditor.creating ? page.app.t("new_preset") : page.app.t("custom_curve_title")
         padding: Kirigami.Units.gridUnit
         property string name
-        function edit(p) { name = p.name; editCanvas.points = p.points; open() }
+        property bool creating: false
+        function edit(p) { creating = false; name = p.name; editCanvas.points = p.points; open() }
+        function create() {
+            creating = true
+            name = ""
+            nameField.text = ""
+            editCanvas.points = curve.cpuPoints
+            open()
+        }
         customFooterActions: [
             Kirigami.Action {
                 text: page.app.t("delete")
                 icon.name: "user-trash-symbolic"
+                visible: !presetEditor.creating
                 onTriggered: { page.savePresets(page.presets.filter(x => x.name !== presetEditor.name)); presetEditor.close() }
             },
             Kirigami.Action {
                 text: page.app.t("save")
                 icon.name: "document-save-symbolic"
+                enabled: !presetEditor.creating || nameField.text.trim() !== ""
                 onTriggered: {
+                    if (presetEditor.creating) {
+                        const n = nameField.text.trim()
+                        page.savePresets(page.presets.filter(x => x.name !== n).concat([{ name: n, points: editCanvas.points }]))
+                        presetEditor.close()
+                        return
+                    }
                     const l = page.presets.map(x => x.name === presetEditor.name ? { name: x.name, points: editCanvas.points } : x)
                     page.savePresets(l)
                     if (page.activePreset === presetEditor.name && page.fan === "custom") {
@@ -308,7 +355,13 @@ ColumnLayout {
         ]
         ColumnLayout {
             spacing: Kirigami.Units.largeSpacing
-            QQC2.Label { text: page.app.t("editing_preset").replace("{}", presetEditor.name); font.weight: Font.DemiBold }
+            QQC2.Label { visible: !presetEditor.creating; text: page.app.t("editing_preset").replace("{}", presetEditor.name); font.weight: Font.DemiBold }
+            QQC2.TextField {
+                id: nameField
+                visible: presetEditor.creating
+                placeholderText: page.app.t("preset_name")
+                Layout.fillWidth: true
+            }
             QQC2.Label { text: page.app.t("custom_curve_hint"); color: Kirigami.Theme.disabledTextColor; wrapMode: Text.WordWrap; Layout.maximumWidth: 360 }
             FanCurveCanvas {
                 id: editCanvas

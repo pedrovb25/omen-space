@@ -31,7 +31,11 @@ QQC2.ItemDelegate {
         Kirigami.Icon {
             visible: row.iconName !== "" || row.iconSource.toString() !== ""
             source: row.iconName || row.iconSource
-            Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+            // Theme icons in one colour, like the 2.9.0 rows; picture assets keep theirs.
+            isMask: row.iconName !== ""
+            color: Kirigami.Theme.textColor
+            opacity: 0.85
+            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
             Layout.preferredHeight: Layout.preferredWidth
         }
         ColumnLayout {

@@ -8,6 +8,8 @@ import org.kde.kirigami as Kirigami
 ColumnLayout {
     id: page
     required property var app
+    // Shown as the second tab of Rendimiento: no own title or outer margins.
+    property bool embedded: false
     spacing: Kirigami.Units.largeSpacing
 
     // State read from the daemon.
@@ -173,18 +175,19 @@ ColumnLayout {
         : isAmd ? (ryzenWarning ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor)
         : voltageLocked ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.positiveTextColor
 
-    Item { implicitHeight: Kirigami.Units.largeSpacing }
+    Item { implicitHeight: Kirigami.Units.largeSpacing; visible: !page.embedded }
 
     ColumnLayout {
         Layout.fillWidth: true
-        Layout.leftMargin: Kirigami.Units.gridUnit
-        Layout.rightMargin: Kirigami.Units.gridUnit
+        Layout.leftMargin: page.embedded ? 0 : Kirigami.Units.gridUnit
+        Layout.rightMargin: page.embedded ? 0 : Kirigami.Units.gridUnit
         spacing: Kirigami.Units.gridUnit
 
         ColumnLayout {
             spacing: Kirigami.Units.largeSpacing
             Layout.fillWidth: true
             Kirigami.Heading {
+                visible: !page.embedded
                 text: page.app.t("title_undervolt")
                 level: 1
                 font.weight: Font.DemiBold
@@ -325,5 +328,5 @@ ColumnLayout {
             }
         }
     }
-    Item { implicitHeight: Kirigami.Units.gridUnit }
+    Item { implicitHeight: Kirigami.Units.gridUnit; visible: !page.embedded }
 }

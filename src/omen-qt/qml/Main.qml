@@ -50,7 +50,61 @@ Kirigami.ApplicationWindow {
         _lastThrottle = s.cpu_throttle_count
         cpuWattHist = cpuWattHist.concat([[s.cpu_pwr, cpuThrottled]]).slice(-60)
         gpuWattHist = gpuWattHist.concat([[Math.max(0, s.gpu_pwr), gpuThrottled]]).slice(-60)
+        ingestBattery(s.battery)
         stats = s
+    }
+
+    // ── Battery: smoothed draw for time estimates, and one health reading a day ──
+    property real batteryAvgW: 0
+    property string _batteryState: ""
+    property var batteryHistory: []          // [{ d: "YYYY-MM-DD", h: 76.3 }], oldest first
+    property bool _historyLoaded: false
+    function ingestBattery(b) {
+        if (!b) return
+        // ~30 s moving average of the power draw; restarts when the state changes.
+        const state = b.status + (b.ac_online ? "+ac" : "")
+        if (state !== _batteryState || b.power_w <= 0 || batteryAvgW <= 0) batteryAvgW = b.power_w
+        else batteryAvgW = batteryAvgW * 0.9 + b.power_w * 0.1
+        _batteryState = state
+        if (b.health_pct == null) return
+        if (!_historyLoaded) {
+            _historyLoaded = true
+            try { const h = JSON.parse(readConfigFile("battery_health.json") || "[]"); batteryHistory = Array.isArray(h) ? h : [] }
+            catch (e) { batteryHistory = [] }
+        }
+        const now = new Date()
+        const today = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0")
+        if (batteryHistory.length && batteryHistory[batteryHistory.length - 1].d === today) return
+        if (screenshotPath() !== "") return      // test captures never write files
+        const cutoff = new Date(now.getTime() - 60 * 86400000)
+        const kept = batteryHistory.filter(e => new Date(e.d) >= cutoff)
+        batteryHistory = kept.concat([{ d: today, h: Math.round(b.health_pct * 10) / 10 }])
+        writeConfigFile("battery_health.json", JSON.stringify(batteryHistory))
+    }
+    function batteryStatusText(b) {
+        if (!b) return ""
+        switch (b.status) {
+        case "charging": return t("bat_charging")
+        case "discharging": return t("bat_discharging")
+        case "not_charging": return t("bat_not_charging")
+        case "full": return t("bat_full")
+        default: return "…"
+        }
+    }
+    // Minutes to empty (discharging) or to the charge limit / 100 % (charging); -1 if none.
+    function batteryMinutes(b) {
+        if (!b || batteryAvgW < 0.5 || b.energy_now_wh == null || b.energy_full_wh == null) return -1
+        if (b.status === "discharging") return Math.round(b.energy_now_wh / batteryAvgW * 60)
+        if (b.status === "charging") {
+            const target = b.energy_full_wh * Math.min(100, chargeLimit) / 100
+            return target > b.energy_now_wh ? Math.round((target - b.energy_now_wh) / batteryAvgW * 60) : -1
+        }
+        return -1
+    }
+    function minutesText(m) {
+        if (m < 0) return "—"
+        const h = Math.floor(m / 60)
+        return h > 0 ? h + " h " + String(m % 60).padStart(2, "0") + " min" : m + " min"
     }
     property string powerProfile: "balanced"
     property string fanMode: "auto"
@@ -223,6 +277,9 @@ Kirigami.ApplicationWindow {
     // Live stats only while the window is on screen.
     onVisibilityChanged: function(v) { backend.setTelemetryWanted(v !== Window.Hidden && v !== Window.Minimized) }
     Component.onCompleted: {
+        openPage(backend.startPage() || "performance")
+        // Test helper: a screenshot path containing "fold" shows the folded sidebar.
+        if (backend.screenshotPath().indexOf("fold") >= 0) sidebarCollapsed = true
         // Startup profile from Ajustes (0 = keep the last one), as the GTK window does.
         const sp = userSettings().startup_profile
         if (sp >= 1 && sp <= 3 && backend.screenshotPath() === "")
@@ -262,15 +319,24 @@ Kirigami.ApplicationWindow {
 
     // ── Layout: sidebar + pages ────────────────────────────────────────
     readonly property var pages: [
-        { key: "performance", icon: "omen-performance-symbolic.svg", title: t("nav_performance") },
-        { key: "undervolt",   icon: "omen-power-symbolic.svg",       title: t("nav_undervolt") },
-        { key: "mux",         icon: "omen-gpu-symbolic.svg",         title: t("nav_mux") },
-        { key: "monitoring",  icon: "omen-monitor-symbolic.svg",     title: t("nav_monitoring") },
-        { key: "rgb",         icon: "omen-lighting-symbolic.svg",    title: t("nav_lighting") },
-        { key: "appprof",     icon: "omen-profiles-symbolic.svg",    title: t("nav_app_profiles") },
-        { key: "updater",     icon: "omen-updater-symbolic.svg",     title: t("nav_updater") }
+        { key: "performance", section: "nav_section_control", icon: "omen-performance-symbolic.svg", title: t("nav_performance") },
+        { key: "battery",     section: "nav_section_control", icon: "battery-good-symbolic",         title: t("nav_battery") },
+        { key: "rgb",         section: "nav_section_control", icon: "omen-lighting-symbolic.svg",    title: t("nav_lighting") },
+        { key: "mux",         section: "nav_section_control", icon: "omen-gpu-symbolic.svg",         title: t("nav_mux") },
+        { key: "monitoring",  section: "nav_section_monitor", icon: "omen-monitor-symbolic.svg",     title: t("nav_monitoring") },
+        { key: "appprof",     section: "nav_section_system",  icon: "omen-profiles-symbolic.svg",    title: t("nav_app_profiles") }
     ]
-    property string currentPage: backend.startPage() || "performance"
+    // Tabs inside a page: Rendimiento (General | Energía avanzada), Ajustes (General | Actualizaciones | Diagnóstico).
+    property int perfTab: 0
+    property int settingsTab: 0
+    // Older page names (start page, tests) now live in a tab.
+    function openPage(key) {
+        if (key === "undervolt") { perfTab = 1; key = "performance" }
+        else if (key === "updater") { settingsTab = 1; key = "settings" }
+        else if (key === "diagnostics") { settingsTab = 2; key = "settings" }
+        currentPage = pageKeys.includes(key) ? key : "performance"
+    }
+    property string currentPage: "performance"
     property bool sidebarCollapsed: false
 
     pageStack.globalToolBar.style: Kirigami.ApplicationHeaderStyle.None
@@ -299,26 +365,39 @@ Kirigami.ApplicationWindow {
 
             // Every section is built once at startup and stays alive, each in its own scroll
             // area; switching only shows another one, so cards never re-lay out in view.
-            StackLayout {
-                id: pageStackLayout
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                currentIndex: Math.max(0, root.pageKeys.indexOf(root.currentPage))
-                opacity: root.firstDataIn ? 1 : 0
-                Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
+                spacing: 0
+                StackLayout {
+                    id: pageStackLayout
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    currentIndex: Math.max(0, root.pageKeys.indexOf(root.currentPage))
+                    opacity: root.firstDataIn ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
 
-                Repeater {
-                    model: root.pageKeys
-                    QQC2.ScrollView {
-                        id: scroll
-                        required property string modelData
-                        contentWidth: availableWidth
-                        QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
-                        Loader {
-                            width: scroll.availableWidth
-                            sourceComponent: root.pageComponent(scroll.modelData)
+                    Repeater {
+                        model: root.pageKeys
+                        QQC2.ScrollView {
+                            id: scroll
+                            required property string modelData
+                            contentWidth: availableWidth
+                            QQC2.ScrollBar.horizontal.policy: QQC2.ScrollBar.AlwaysOff
+                            Loader {
+                                width: scroll.availableWidth
+                                sourceComponent: root.pageComponent(scroll.modelData)
+                            }
                         }
                     }
+                }
+
+                // Live strip under Rendimiento, fixed while the page scrolls (2.9.0 layout).
+                TelemetryDock {
+                    app: root
+                    visible: root.currentPage === "performance" && root.perfTab === 0
+                    opacity: root.firstDataIn ? 1 : 0
+                    Layout.fillWidth: true
                 }
             }
         }
@@ -328,16 +407,15 @@ Kirigami.ApplicationWindow {
     // window never shows half-filled cards settling into place at startup.
     property bool firstDataIn: false
     Timer { interval: 1500; running: !root.firstDataIn; onTriggered: root.firstDataIn = true }
-    readonly property var pageKeys: ["performance", "undervolt", "mux", "monitoring", "rgb", "appprof", "updater", "settings"]
+    readonly property var pageKeys: ["performance", "battery", "rgb", "mux", "monitoring", "appprof", "settings"]
     function pageComponent(key) {
         switch (key) {
         case "performance": return performancePage
         case "monitoring": return monitorPage
-        case "undervolt": return undervoltPage
+        case "battery": return batteryPage
         case "mux": return muxPage
         case "rgb": return rgbPage
         case "appprof": return appProfilesPage
-        case "updater": return updaterPage
         case "settings": return settingsPage
         default: return placeholderPage
         }
@@ -357,8 +435,8 @@ Kirigami.ApplicationWindow {
         MonitorPage { app: root }
     }
     Component {
-        id: undervoltPage
-        UndervoltPage { app: root }
+        id: batteryPage
+        BatteryPage { app: root }
     }
     Component {
         id: muxPage
@@ -371,10 +449,6 @@ Kirigami.ApplicationWindow {
     Component {
         id: appProfilesPage
         AppProfilesPage { app: root }
-    }
-    Component {
-        id: updaterPage
-        UpdaterPage { app: root }
     }
     Component {
         id: settingsPage
