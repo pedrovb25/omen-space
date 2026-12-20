@@ -55,6 +55,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Ensure hp_wmi is loaded if not already present so HP WMI hotkeys and sysfs nodes exist
     if !std::path::Path::new("/sys/devices/platform/hp-wmi").exists() {
         let _ = std::process::Command::new("modprobe").arg("hp_wmi").output();
+        // Give sysfs up to 2 s to show the device so services don't probe too early
+        // (replaces the fixed "sleep 2" the unit used to run before every start).
+        for _ in 0..20 {
+            if std::path::Path::new("/sys/devices/platform/hp-wmi").exists() {
+                break;
+            }
+            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+        }
     }
 
     // No background application update check: it only runs when asked (CheckAppUpdate).
@@ -74,25 +82,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let undervolt_service = undervolt::UndervoltService::new().await?;
     let ryzen_service = ryzen::RyzenService::new().await?;
 
-    let conn_res = Builder::system()?
-        .name("org.hp.omen")?
-        .serve_at("/org/hp/omen/Fan", fan_service.clone())?
-        .serve_at("/org/hp/omen/SysMon", sysmon_service.clone())?
-        .serve_at("/org/hp/omen/Power", power_service.clone())?
-        .serve_at("/org/hp/omen/Rgb", rgb_service.clone())?
-        .serve_at("/org/hp/omen/Mux", mux_service.clone())?
-        .serve_at("/org/hp/omen/Platform", platform_service.clone())?
-        .serve_at("/org/hp/omen/Undervolt", undervolt_service.clone())?
-        .serve_at("/org/hp/omen/Ryzen", ryzen_service.clone())?
-        .serve_at("/org/hp/omen/AppProfiles", game_auto.clone())?
-        .build()
-        .await;
-
-    let _conn = match conn_res {
-        Ok(c) => c,
-        Err(e) => {
-            info!("System bus registration failed ({}), falling back to session bus...", e);
-            Builder::session()?
+    macro_rules! with_services {
+        ($builder:expr) => {
+            $builder
                 .name("org.hp.omen")?
                 .serve_at("/org/hp/omen/Fan", fan_service.clone())?
                 .serve_at("/org/hp/omen/SysMon", sysmon_service.clone())?
@@ -103,8 +95,41 @@ async fn main() -> Result<(), Box<dyn Error>> {
                 .serve_at("/org/hp/omen/Undervolt", undervolt_service.clone())?
                 .serve_at("/org/hp/omen/Ryzen", ryzen_service.clone())?
                 .serve_at("/org/hp/omen/AppProfiles", game_auto.clone())?
-                .build()
-                .await?
+        };
+    }
+
+    // At boot the system bus may not take the name on the first try: retry for ~5 s
+    // instead of failing (from upstream v2.9.0).
+    let mut sys_conn = None;
+    let mut last_err = None;
+    for attempt in 1..=10 {
+        match with_services!(Builder::system()?).build().await {
+            Ok(c) => {
+                sys_conn = Some(c);
+                break;
+            }
+            Err(e) => {
+                if attempt < 10 {
+                    log::warn!("System bus registration attempt {attempt}/10 failed ({e}); retrying in 500 ms");
+                    tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
+                }
+                last_err = Some(e);
+            }
+        }
+    }
+
+    let _conn = match sys_conn {
+        Some(c) => c,
+        None => {
+            let e = last_err.expect("the retry loop runs at least once");
+            // Under systemd a session bus makes no sense: fail so the unit restarts us.
+            let under_systemd = std::env::var_os("INVOCATION_ID").is_some();
+            if !under_systemd && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some() {
+                info!("System bus registration failed ({}), falling back to session bus...", e);
+                with_services!(Builder::session()?).build().await?
+            } else {
+                return Err(e.into());
+            }
         }
     };
 

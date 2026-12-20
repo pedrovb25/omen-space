@@ -1,14 +1,19 @@
 [Unit]
 Description=Omen Space — Unified Daemon (omen-space-daemon)
-After=dbus.service systemd-logind.service
+After=dbus.service systemd-logind.service systemd-udevd.service local-fs.target
 Requires=dbus.service systemd-logind.service
+Wants=systemd-udevd.service
+StartLimitIntervalSec=60
+StartLimitBurst=10
 
 [Service]
-Type=simple
-ExecStartPre=/bin/sleep 2
+# Started once the daemon owns org.hp.omen on the system bus (no fixed sleep).
+Type=dbus
+BusName=org.hp.omen
 ExecStart=/usr/libexec/omen-space/omen-space-daemon
 Restart=on-failure
-RestartSec=3
+RestartSec=2
+TimeoutStartSec=30
 
 # Run as root to access MSRs, WMI, and D-Bus policies
 # DynamicUser is removed because D-Bus doesn't play well with dynamically allocated users

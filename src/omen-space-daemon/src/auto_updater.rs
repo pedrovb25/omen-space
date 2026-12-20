@@ -7,7 +7,7 @@ pub const COMPILED_GIT_SHA: &str = env!("OMEN_GIT_SHA");
 pub const COMPILED_GIT_SHORT_SHA: &str = env!("OMEN_GIT_SHORT_SHA");
 pub const REPO_OWNER_NAME: &str = "yunusemreyl/omen-space";
 /// Last upstream release reviewed for this fork; only newer releases count as updates.
-pub const REVIEWED_UPSTREAM_VERSION: &str = "2.2.1";
+pub const REVIEWED_UPSTREAM_VERSION: &str = "2.9.0";
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct AppUpdateInfo {

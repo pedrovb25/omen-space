@@ -27,6 +27,31 @@ pub const EC_LEVEL_RAMP_DOWN_PER_TICK: u8 = 3;
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 pub struct CurvePoint(pub f64, pub f64); // [Temp, Pct]
 
+/// Checks a custom curve before it is saved or used (from upstream v2.9.0): "[]" means
+/// "use the default", otherwise 2–16 points with distinct temperatures, 0–100 °C and
+/// 0–100 %. Points are returned sorted by temperature.
+pub(crate) fn parse_custom_curve(json: &str) -> Option<Vec<CurvePoint>> {
+    if json.len() > 4096 {
+        return None;
+    }
+    let mut points: Vec<CurvePoint> = serde_json::from_str(json).ok()?;
+    if points.is_empty() {
+        return Some(points);
+    }
+    if !(2..=16).contains(&points.len())
+        || points
+            .iter()
+            .any(|p| !(0.0..=100.0).contains(&p.0) || !(0.0..=100.0).contains(&p.1))
+    {
+        return None;
+    }
+    points.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if points.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+        return None;
+    }
+    Some(points)
+}
+
 /// "Quiet" fan mode curve (tuned on the 8C75): off below 50 °C, ~2000 RPM in the
 /// high 60s / low 70s under full CPU load, 100% only from 90 °C.
 pub const QUIET_CURVE: [CurvePoint; 6] = [
@@ -1015,7 +1040,9 @@ impl FanService {
                     // Otherwise, evaluate custom curve and write duty
                     let mut curve_points: Vec<CurvePoint> = Vec::new();
                     
-                    if let Ok(pts) = serde_json::from_str::<Vec<CurvePoint>>(&curve_json) {
+                    // Validate on read too: an older config or a hand-edited file may hold
+                    // a curve the save-time checks would refuse; then the default is used.
+                    if let Some(pts) = parse_custom_curve(&curve_json) {
                         curve_points = pts;
                     }
                     if curve_points.is_empty() {
@@ -1483,7 +1510,7 @@ impl FanService {
         let (mode_to_save, custom_curve_json, success) = {
             let mut state = self.state.lock().await;
             info!("SaveCustomCurve called with: {}", curve_json);
-            if serde_json::from_str::<Vec<CurvePoint>>(curve_json).is_ok() {
+            if parse_custom_curve(curve_json).is_some() {
                 state.custom_curve_json = curve_json.to_string();
                 // When a new curve is saved, clear manual target and thermal override so curve takes over
                 state.manual_target_pct = None;
@@ -1499,16 +1526,21 @@ impl FanService {
             Self::save_config(mode_to_save, custom_curve_json).await;
             "OK".to_string()
         } else {
-            let is_tr = std::env::var("LANG").unwrap_or_default().starts_with("tr");
-            let (ctx, msg) = if is_tr {
+            let lang = std::env::var("LANG").unwrap_or_default();
+            let (ctx, msg) = if lang.starts_with("tr") {
                 (
                     "Özel Fan Eğrisi Kaydedilemedi",
-                    "Gönderilen eğri verisi geçersiz JSON formatında. Lütfen tekrar deneyin.",
+                    "Geçersiz fan eğrisi. Farklı sıcaklıklarda 2–16 nokta kullanın (0–100 °C, %0–100).",
+                )
+            } else if lang.starts_with("es") {
+                (
+                    "No se pudo guardar la curva de ventilador",
+                    "Curva no válida. Usa de 2 a 16 puntos con temperaturas distintas (0–100 °C) y velocidades del 0 al 100 %.",
                 )
             } else {
                 (
                     "Failed to Save Custom Fan Curve",
-                    "The submitted fan curve data is not valid JSON. Please try again.",
+                    "Invalid fan curve. Use 2–16 distinct temperatures (0–100 °C) and speeds from 0 to 100%.",
                 )
             };
             crate::notifier::DesktopNotifier::notify_error(ctx, msg).await;
@@ -1544,6 +1576,29 @@ impl FanService {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn custom_curve_validation() {
+        use super::{parse_custom_curve, CurvePoint};
+        assert_eq!(parse_custom_curve("[]"), Some(vec![]));
+        assert_eq!(
+            parse_custom_curve("[[100,100],[0,0]]"),
+            Some(vec![CurvePoint(0.0, 0.0), CurvePoint(100.0, 100.0)])
+        );
+        // What the Qt window sends: 7 points from 40 to 100 °C, rounded to 0.1.
+        assert!(parse_custom_curve("[[40,0],[50,25.5],[60,35],[70,50],[80,75],[90,100],[100,100]]").is_some());
+        let mut points: Vec<_> = (0..16).map(|i| [i, i]).collect();
+        assert!(parse_custom_curve(&serde_json::to_string(&points).unwrap()).is_some());
+        points.push([16, 16]);
+        assert!(parse_custom_curve(&serde_json::to_string(&points).unwrap()).is_none());
+        for json in [
+            "", "null", "[[40,0]]", "[[40,0],[40,90]]", "[[40,0],[80,90],[40,100]]",
+            "[[-1,0],[80,100]]", "[[40,0],[101,100]]", "[[40,-1],[90,90]]",
+            "[[40,0],[80,101]]", "[[40,0],[80,1e999]]", "[[40,0],[80]]",
+        ] {
+            assert!(parse_custom_curve(json).is_none(), "{json}");
+        }
+    }
+
     use super::*;
 
     #[test]
