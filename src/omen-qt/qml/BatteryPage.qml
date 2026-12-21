@@ -4,28 +4,14 @@ import QtQuick.Controls as QQC2
 import org.kde.kirigami as Kirigami
 
 // "Batería" (2.9.0 layout): live battery card with health, cycles, power, time left and a
-// 30-day health chart, then the charge limit (our 50-95 % limit through HP WMI 0x2B,
-// resuming 25 points lower, and "charge to 100 % this time").
+// 30-day health chart, then the charge limit (ChargeLimitSection, also shown in Rendimiento).
 ColumnLayout {
     id: page
     required property var app
     spacing: Kirigami.Units.largeSpacing
 
     readonly property var bat: app.stats ? app.stats.battery : null
-    readonly property var limits: [50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
-    readonly property int resumeGap: 25
-    readonly property bool limitOn: app.chargeLimit < 100
-    property int chosenLimit: app.chargeLimit < 100 ? app.chargeLimit : 80
 
-    function limitIndex(l) {
-        for (let i = 0; i < limits.length; i++) if (limits[i] >= l) return i
-        return limits.length - 1
-    }
-    function setLimit(l) {
-        app.chargeLimit = l
-        if (l >= 100) app.fullChargeOnce = false
-        app.call("Platform", "SetBatteryCare", [["u", l]])
-    }
     function statusColor() {
         if (!bat) return Kirigami.Theme.disabledTextColor
         if (bat.status === "discharging") return Kirigami.Theme.neutralTextColor
@@ -211,95 +197,9 @@ ColumnLayout {
             }
         }
 
-        // Charge limit: heading with the current state on the right, then the rows.
-        ColumnLayout {
+        ChargeLimitSection {
+            app: page.app
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
-            RowLayout {
-                Layout.fillWidth: true
-                Kirigami.Heading {
-                    text: page.app.t("battery_limit_title")
-                    level: 4
-                    font.weight: Font.DemiBold
-                    Layout.fillWidth: true
-                }
-                Rectangle {
-                    implicitWidth: lim.implicitWidth + Kirigami.Units.largeSpacing * 2
-                    implicitHeight: lim.implicitHeight + Kirigami.Units.smallSpacing * 2
-                    radius: height / 2
-                    color: page.limitOn ? Qt.alpha(Kirigami.Theme.positiveTextColor, 0.15) : Qt.alpha(Kirigami.Theme.textColor, 0.06)
-                    border.width: page.limitOn ? 0 : 1
-                    border.color: Qt.alpha(Kirigami.Theme.textColor, 0.15)
-                    QQC2.Label {
-                        id: lim
-                        anchors.centerIn: parent
-                        text: page.limitOn ? page.app.chargeLimit + " %" : page.app.t("bat_limit_badge_off")
-                        color: page.limitOn ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.textColor
-                        font.weight: Font.DemiBold
-                        font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.88
-                    }
-                }
-            }
-            Card {
-                Layout.fillWidth: true
-                padding: Kirigami.Units.largeSpacing * 2
-                ColumnLayout {
-                    width: parent.width
-                    spacing: 0
-                    SwitchRow {
-                        id: limitSwitch
-                        showSeparator: false
-                        iconName: "battery-good-symbolic"
-                        title: page.app.t("bat_limit_enable")
-                        subtitle: !page.app.chargeLimitSupported ? page.app.t("battery_care_unsupported")
-                                  : page.app.t("bat_limit_enable_sub") + (page.app.specs.battery_spec ? " (" + page.app.specs.battery_spec + ")" : "")
-                        enabled: page.app.chargeLimitSupported
-                        checked: page.limitOn
-                        onToggled: on => {
-                            page.setLimit(on ? page.chosenLimit : 100)
-                            limitSwitch.checked = Qt.binding(() => page.limitOn)
-                        }
-                    }
-                    ComboRow {
-                        iconName: "media-playback-stop-symbolic"
-                        title: page.app.t("bat_stop_at")
-                        subtitle: page.app.t("bat_stop_at_sub")
-                        enabled: page.limitOn && !page.app.fullChargeOnce
-                        model: page.limits.map(l => l + " %")
-                        currentIndex: page.limitIndex(page.chosenLimit)
-                        onActivated: index => { page.chosenLimit = page.limits[index]; page.setLimit(page.limits[index]) }
-                    }
-                    ValueRow {
-                        iconName: "media-playback-start-symbolic"
-                        enabled: page.limitOn
-                        title: page.app.t("bat_resume_at")
-                        subtitle: page.app.t("bat_resume_at_sub").replace("{n}", page.resumeGap)
-                        value: Math.max(0, page.chosenLimit - page.resumeGap) + " %"
-                    }
-                    SwitchRow {
-                        id: onceSwitch
-                        visible: page.app.fullChargeOnceSupported
-                        iconName: "go-top-symbolic"
-                        enabled: page.limitOn
-                        title: page.app.t("battery_full_once")
-                        subtitle: page.app.fullChargeOnce ? page.app.t("battery_full_once_active") : page.app.t("bat_full_once_sub")
-                        checked: page.app.fullChargeOnce
-                        onToggled: on => {
-                            page.app.fullChargeOnce = on
-                            page.app.call("Platform", "SetBatteryFullChargeOnce", [["b", on]])
-                            onceSwitch.checked = Qt.binding(() => page.app.fullChargeOnce)
-                        }
-                    }
-                }
-            }
-            QQC2.Label {
-                visible: page.limitOn
-                text: page.app.t("bat_hold_note")
-                opacity: 0.6
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 0.85
-            }
         }
     }
     Item { implicitHeight: Kirigami.Units.gridUnit }

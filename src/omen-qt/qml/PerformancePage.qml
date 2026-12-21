@@ -298,6 +298,12 @@ ColumnLayout {
             onPresetDeleted: name => page.savePresets(page.presets.filter(x => x.name !== name))
         }
 
+        ChargeLimitSection {
+            app: page.app
+            Layout.fillWidth: true
+            Layout.topMargin: Kirigami.Units.largeSpacing
+        }
+
     }
 
     UndervoltPage {

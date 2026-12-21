@@ -32,6 +32,7 @@ fn main() {
             "qml/SegmentedTabs.qml",
             "qml/TelemetryDock.qml",
             "qml/BatteryPage.qml",
+        "qml/ChargeLimitSection.qml",
             "qml/ValueRow.qml",
             "qml/MuxPage.qml",
             "qml/ColorButton.qml",
