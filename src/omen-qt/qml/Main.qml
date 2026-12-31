@@ -115,6 +115,9 @@ Kirigami.ApplicationWindow {
     readonly property bool chargeLimitSupported: backend.chargeLimitSupported()
     readonly property bool fullChargeOnceSupported: backend.fullChargeOnceSupported()
 
+    // Screenshot helper: a page can ask for one of its dialogs to be captured instead.
+    property Item captureItem: null
+
     Backend { id: backend }
 
     Timer {
@@ -128,7 +131,7 @@ Kirigami.ApplicationWindow {
                 const f = sv ? sv.contentItem : null
                 if (f && f.contentHeight !== undefined) f.contentY = Math.max(0, f.contentHeight - f.height)
             }
-            mainPage.grabToImage(function(r) {
+            (root.captureItem || mainPage).grabToImage(function(r) {
             r.saveToFile(backend.screenshotPath())
             Qt.quit()
         })
@@ -149,6 +152,10 @@ Kirigami.ApplicationWindow {
     function readConfigFile(n) { return backend.readConfigFile(n) }
     function writeConfigFile(n, text) { backend.writeConfigFile(n, text) }
     function appVersion() { return backend.appVersion() }
+    function falcondState() { return backend.falcondState() }
+    function falcondSave(profile) { return backend.falcondSave(JSON.stringify(profile)) }
+    function falcondDelete(file) { return backend.falcondDelete(file) }
+    function runningGames() { return JSON.parse(backend.runningGames()) }
     property var _cmdPending: ({})
     property int _cmdNext: 1
     // Runs a program in the background; cb(code, stdout, stderr).
@@ -320,7 +327,7 @@ Kirigami.ApplicationWindow {
         { key: "rgb",         section: "nav_section_control", icon: "omen-lighting-symbolic.svg",    title: t("nav_lighting") },
         { key: "mux",         section: "nav_section_control", icon: "omen-gpu-symbolic.svg",         title: t("nav_mux") },
         { key: "monitoring",  section: "nav_section_monitor", icon: "omen-monitor-symbolic.svg",     title: t("nav_monitoring") },
-        { key: "appprof",     section: "nav_section_system",  icon: "omen-profiles-symbolic.svg",    title: t("nav_app_profiles") }
+        { key: "appprof",     section: "nav_section_system",  icon: "omen-profiles-symbolic.svg",    title: t("nav_game_profiles") }
     ]
     // Tabs inside a page: Rendimiento (General | Energía avanzada), Ajustes (General | Actualizaciones | Diagnóstico).
     property int perfTab: 0
@@ -411,7 +418,7 @@ Kirigami.ApplicationWindow {
         case "battery": return batteryPage
         case "mux": return muxPage
         case "rgb": return rgbPage
-        case "appprof": return appProfilesPage
+        case "appprof": return gameProfilesPage
         case "settings": return settingsPage
         default: return placeholderPage
         }
@@ -443,8 +450,8 @@ Kirigami.ApplicationWindow {
         RgbPage { app: root }
     }
     Component {
-        id: appProfilesPage
-        AppProfilesPage { app: root }
+        id: gameProfilesPage
+        GameProfilesPage { app: root }
     }
     Component {
         id: settingsPage

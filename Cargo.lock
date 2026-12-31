@@ -1795,6 +1795,7 @@ dependencies = [
  "cxx-qt-lib",
  "cxx-qt-lib-extras",
  "futures-util",
+ "libc",
  "serde",
  "serde_json",
  "tokio",

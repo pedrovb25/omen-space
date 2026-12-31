@@ -2,6 +2,7 @@
 
 mod backend;
 mod dbus;
+mod falcond;
 mod session;
 // Same dictionary as the GTK window (tr / en / es), shared until that window is retired.
 #[allow(dead_code)]

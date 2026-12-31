@@ -148,6 +148,25 @@ pub mod qobject {
         #[cxx_name = "languageNames"]
         fn language_names(self: &Backend) -> QString;
 
+        /// falcond's state and profiles as JSON (see falcond.rs).
+        #[qinvokable]
+        #[cxx_name = "falcondState"]
+        fn falcond_state(self: &Backend) -> QString;
+
+        /// Saves a user profile (JSON); returns "" or an error key.
+        #[qinvokable]
+        #[cxx_name = "falcondSave"]
+        fn falcond_save(self: &Backend, profile_json: &QString) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "falcondDelete"]
+        fn falcond_delete(self: &Backend, file: &QString) -> QString;
+
+        /// Executables of the games open now, as a JSON list.
+        #[qinvokable]
+        #[cxx_name = "runningGames"]
+        fn running_games(self: &Backend) -> QString;
+
         #[qinvokable]
         #[cxx_name = "appVersion"]
         fn app_version(self: &Backend) -> QString;
@@ -341,6 +360,23 @@ impl qobject::Backend {
             .map(|l| l.display_name())
             .collect();
         QString::from(&serde_json::to_string(&names).unwrap_or_default())
+    }
+
+    pub fn falcond_state(&self) -> QString {
+        QString::from(&crate::falcond::state().to_string())
+    }
+
+    pub fn falcond_save(&self, profile_json: &QString) -> QString {
+        let profile = serde_json::from_str(&profile_json.to_string()).unwrap_or_default();
+        QString::from(&crate::falcond::save(&profile).err().unwrap_or_default())
+    }
+
+    pub fn falcond_delete(&self, file: &QString) -> QString {
+        QString::from(&crate::falcond::delete(&file.to_string()).err().unwrap_or_default())
+    }
+
+    pub fn running_games(&self) -> QString {
+        QString::from(&serde_json::json!(crate::falcond::running_games()).to_string())
     }
 
     pub fn app_version(&self) -> QString {

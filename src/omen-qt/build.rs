@@ -10,7 +10,7 @@ fn main() {
             "qml/SwitchRow.qml",
             "qml/ComboRow.qml",
             "qml/PageHeader.qml",
-            "qml/AppProfilesPage.qml",
+            "qml/GameProfilesPage.qml",
             "qml/UpdaterPage.qml",
             "qml/SettingsPage.qml",
             "qml/Sidebar.qml",
