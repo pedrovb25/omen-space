@@ -280,10 +280,6 @@ Kirigami.ApplicationWindow {
         openPage(backend.startPage() || "performance")
         // Test helper: a screenshot path containing "fold" shows the folded sidebar.
         if (backend.screenshotPath().indexOf("fold") >= 0) sidebarCollapsed = true
-        // Startup profile from Ajustes (0 = keep the last one), as the GTK window does.
-        const sp = userSettings().startup_profile
-        if (sp >= 1 && sp <= 3 && backend.screenshotPath() === "")
-            call("Power", "SetPowerProfile", [["s", ["Quiet", "Default", "Performance"][sp - 1]]], function() { refreshAll() })
         refreshAll()
         backend.setTelemetryWanted(true)
     }

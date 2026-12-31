@@ -22,7 +22,6 @@ ColumnLayout {
         scaleSpin.value = Math.round((st.ui_scale || 1.0) * 100)
         langRow.currentIndex = app.language()
         autostartRow.checked = st.autostart !== undefined ? st.autostart : true
-        startupRow.currentIndex = st.startup_profile || 0
         thermalAlertsRow.checked = st.thermal_alerts !== undefined ? st.thermal_alerts : true
         thermalProtRow.checked = st.thermal_protection !== undefined ? st.thermal_protection : true
         // The daemon is the truth for thermal protection.
@@ -150,14 +149,6 @@ ColumnLayout {
                 title: page.app.t("autostart")
                 subtitle: page.app.t("autostart_sub")
                 onToggled: on => page.app.setSettingsKey("autostart", on)
-            }
-            ComboRow {
-                id: startupRow
-                iconName: "speedometer"
-                title: page.app.t("startup_profile")
-                subtitle: page.app.t("startup_profile_sub")
-                model: [page.app.t("last_used"), page.app.t("mode_eco"), page.app.t("mode_balanced"), page.app.t("mode_performance")]
-                onActivated: index => page.app.setSettingsKey("startup_profile", index)
             }
             SwitchRow {
                 id: thermalAlertsRow
