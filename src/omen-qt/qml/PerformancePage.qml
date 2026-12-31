@@ -368,7 +368,7 @@ ColumnLayout {
                 placeholderText: page.app.t("preset_name")
                 Layout.fillWidth: true
             }
-            QQC2.Label { text: page.app.t("custom_curve_hint"); color: Kirigami.Theme.disabledTextColor; wrapMode: Text.WordWrap; Layout.maximumWidth: 360 }
+            QQC2.Label { text: page.app.t("custom_curve_hint") + ". " + page.app.t("curve_both_fans"); color: Kirigami.Theme.disabledTextColor; wrapMode: Text.WordWrap; Layout.maximumWidth: 360 }
             FanCurveCanvas {
                 id: editCanvas
                 Layout.alignment: Qt.AlignHCenter

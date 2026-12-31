@@ -540,7 +540,11 @@ impl PlatformService {
         let summary = report.status_summary.clone();
         
         let report_json = serde_json::to_string_pretty(&report).unwrap_or_default();
-        let _ = tokio::fs::write("/tmp/wmi-diagnostics-report.json", &report_json).await;
+        let _ = crate::acpi_diagnostics::write_report_atomic(
+            std::path::Path::new(crate::acpi_diagnostics::REPORTS_DIR),
+            "wmi-diagnostics-report.json",
+            &report_json,
+        );
         
         crate::notifier::DesktopNotifier::send_notification(
             "OMENSpace WMI Diagnostics Complete",
